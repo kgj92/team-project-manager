@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>팀플랜 프로토타입</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div class="demo-bar" id="demo-bar"></div>
+
+<script>
+/* 팀플랜 화면 프로토타입 — 서버·DB 없이 메모리의 예시 데이터만 사용한다. 새로 고침하면 처음 상태로 돌아간다. */
+(function () {
+  'use strict';
+
+  /* ---------- 유틸 ---------- */
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  var today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  var addDays = function (n) { var d = new Date(today0); d.setDate(d.getDate() + n); return ymd(d); };
+  var daysUntil = function (s) { return Math.round((new Date(s + 'T00:00:00') - today0) / 864e5); };
+  var shortDate = function (s) { var p = s.split('-'); return Number(p[1]) + '/' + Number(p[2]); };
+  var COLORS = ['#0f766e', '#7c3aed', '#c2410c', '#2563eb', '#be185d'];
+  var STATUSES = ['할 일', '진행 중', '완료'];
+  var STATUS_COLOR = { '할 일': 'var(--todo)', '진행 중': 'var(--doing)', '완료': 'var(--done)' };
+
+  /* ---------- 예시 데이터 ---------- */
+  var state = {
+    screen: 'login',          // login | signup | forgot | teams | team | settings
+    forgotSent: false,
+    invite: null,             // 초대 링크 맥락 (프로토타입에서는 안내 배너 확인용)
+    tab: 'board',
+    teamName: '캡스톤 디자인 4팀',
+    onlyMine: false,
+    boardTab: '할 일',        // 좁은 화면에서 보이는 열 (새로 고침하면 '할 일')
+    kind: null,               // null | late | soon | unassigned
+    panel: null,              // null | { id: number|null }
+    modal: null,
+    menuFor: null,
+    userMenu: false,
+    invitePop: false,
+    errors: {},
+    nextId: 100,
+    inviteCode: 'K7M2QX9A',
+    inviteToken: 'tp-8f3c1d92b7',
+    me: { id: 'me', name: '김지우' },
+    members: [
+      { id: 'me', name: '김지우', role: 'leader', joined: addDays(-30) },
+      { id: 'm2', name: '이서연', role: 'member', joined: addDays(-29) },
+      { id: 'm3', name: '박민준', role: 'member', joined: addDays(-27) },
+      { id: 'm4', name: '최하늘', role: 'member', joined: addDays(-20) }
+    ],
+    teams: [
+      { id: 't1', name: '캡스톤 디자인 4팀', role: 'leader', count: 4 },
+      { id: 't2', name: '마케팅 수업 팀플', role: 'member', count: 5 },
+      { id: 't3', name: '알고리즘 스터디', role: 'member', count: 3 }
+    ],
+    tasks: [
+      { id: 1, title: '사용자 인터뷰 질문지 작성', desc: '팀원 각자 3개씩 질문을 가져오기.', due: addDays(-2), status: '진행 중', assignees: ['m2'], by: 'me', created: addDays(-12) },
+      { id: 2, title: '경쟁 서비스 3곳 조사', desc: '', due: addDays(1), status: '진행 중', assignees: ['me', 'm3'], by: 'm2', created: addDays(-10) },
+      { id: 3, title: '발표 자료 초안', desc: '10장 이내. 문제 정의와 해결 방안 중심.', due: addDays(3), status: '할 일', assignees: ['m3', 'm4', 'me'], by: 'me', created: addDays(-6) },
+      { id: 4, title: '로고 시안 2종', desc: '', due: addDays(9), status: '할 일', assignees: ['m4'], by: 'm4', created: addDays(-5) },
+      { id: 5, title: '회의록 정리', desc: '지난 주 회의 내용 공유 폴더에 올리기.', due: null, status: '할 일', assignees: [], by: 'm3', created: addDays(-4) },
+      { id: 6, title: '팀 주제 확정', desc: '', due: addDays(-8), status: '완료', assignees: ['me', 'm2', 'm3', 'm4'], by: 'me', created: addDays(-25) },
+      { id: 7, title: '역할 분담표 작성', desc: '', due: addDays(-5), status: '완료', assignees: ['me'], by: 'me', created: addDays(-20) },
+      { id: 8, title: '화면 흐름도 그리기', desc: '', due: addDays(6), status: '진행 중', assignees: ['m2'], by: 'm2', created: addDays(-3) },
+      { id: 9, title: '참고 자료 링크 모으기', desc: '', due: null, status: '할 일', assignees: [], by: 'me', created: addDays(-2) }
+    ]
+  };
+
+  /* ---------- 조회 도우미 ---------- */
+  var app = document.getElementById('app');
+  var member = function (id) { return state.members.filter(function (m) { return m.id === id; })[0]; };
+  var colorOf = function (id) {
+    var i = state.members.map(function (m) { return m.id; }).indexOf(id);
+    return COLORS[(i < 0 ? 4 : i) % COLORS.length];
+  };
+  var isLeader = function () { var m = member('me'); return !!m && m.role === 'leader'; };
+  var task = function (id) { return state.tasks.filter(function (t) { return t.id === id; })[0]; };
+  var nameOf = function (id) { var m = member(id); return m ? m.name : '(탈퇴한 팀원)'; };
+  var badgeOf = function (t) {
+    if (!t.due || t.status === '완료') return null;
+    var d = daysUntil(t.due);
+    if (d < 0) return 'late';
+    if (d <= 3) return 'soon';
+    return null;
+  };
+  var byDue = function (a, b) {
+    if (!a.due && !b.due) return a.id - b.id;
+    if (!a.due) return 1;
+    if (!b.due) return -1;
+    return a.due < b.due ? -1 : a.due > b.due ? 1 : a.id - b.id;
+  };
+  var avatar = function (id, cls) {
+    var m = member(id);
+    return '<span class="avatar ' + (cls || '') + '" style="background:' + colorOf(id) + '" title="' + esc(nameOf(id)) + '">' +
+      esc(m ? m.name.charAt(0) : '?') + '</span>';
+  };
+  var badgeHtml = function (t) {
+    var b = badgeOf(t);
+    if (!b) return '';
+    return '<span class="badge ' + b + '">' + (b === 'late' ? '지연' : '임박') + '</span>';
+  };
+  var dueText = function (t) { return t.due ? shortDate(t.due) + ' 마감' : '마감일 없음'; };
+
+  /* ---------- 렌더링 ---------- */
+  function render() {
+    var html = '';
+    if (state.screen === 'login') html = viewLogin();
+    else if (state.screen === 'signup') html = viewSignup();
+    else if (state.screen === 'forgot') html = viewForgot();
+    else {
+      html = topbar();
+      if (state.screen === 'teams') html += viewTeams();
+      else if (state.screen === 'settings') html += viewSettings();
+      else html += viewTeam();
+    }
+    if (state.panel) html += viewPanel();
+    if (state.modal) html += viewModal();
+    app.innerHTML = html;
+    renderDemoBar();
+  }
+
+  function renderDemoBar() {
+    var bar = document.getElementById('demo-bar');
+    var logged = ['teams', 'team', 'settings'].indexOf(state.screen) >= 0;
+    bar.innerHTML = '<span>프로토타입 · 예시 데이터이며 저장되지 않습니다</span>' +
+      (logged && state.screen === 'team'
+        ? '<button data-action="toggle-role">지금 ' + (isLeader() ? '팀장' : '팀원') + ' 화면 → ' + (isLeader() ? '팀원' : '팀장') + '으로 보기</button>'
+        : '') +
+      (!logged ? '<button data-action="go-invite">초대 링크로 들어온 화면 보기</button>' : '') +
+      (logged ? '<button data-action="go-teams">내 팀 목록</button>' : '');
+  }
+
+  /* --- 인증 --- */
+  function inviteBanner() {
+    if (!state.invite) return '';
+    return '<div class="banner"><b>' + esc(state.invite) + '</b> 팀에 초대되었습니다. 가입하거나 로그인하면 코드 입력 없이 바로 참여합니다.</div>';
+  }
+  function viewLogin() {
+    var e = state.errors;
+    return '<div class="auth-wrap"><form class="auth-card" data-form="login" novalidate>' +
+      '<div class="brand">팀플랜</div><h1>로그인</h1>' + inviteBanner() +
+      '<div class="field"><label for="l-email">이메일</label><input id="l-email" name="email" type="email" autocomplete="username"></div>' +
+      '<div class="field"><label for="l-pw">비밀번호</label><input id="l-pw" name="password" type="password" autocomplete="current-password"></div>' +
+      (e.login ? '<p class="error" role="alert" style="margin-bottom:10px">' + esc(e.login) + '</p>' : '') +
+      '<button class="btn primary block" type="submit">로그인</button>' +
+      '<div class="auth-links"><button type="button" class="btn link" data-action="go-forgot">비밀번호를 잊으셨나요?</button>' +
+      '<button type="button" class="btn link" data-action="go-signup">가입하기</button></div>' +
+      '<p class="hint" style="margin-top:14px">프로토타입이라 아무 값이나 입력해도 들어갑니다.</p>' +
+      '</form></div>';
+  }
+  function viewSignup() {
+    var e = state.errors;
+    var err = function (k) { return e[k] ? '<span class="error" role="alert">' + esc(e[k]) + '</span>' : ''; };
+    return '<div class="auth-wrap"><form class="auth-card" data-form="signup" novalidate>' +
+      '<div class="brand">팀플랜</div><h1>회원가입</h1>' + inviteBanner() +
+      '<div class="field"><label for="s-name">이름(닉네임)</label><input id="s-name" name="name" type="text" maxlength="20">' + err('name') + '<span class="hint">팀원들에게 이 이름으로 보입니다. 1~20자</span></div>' +
+      '<div class="field"><label for="s-email">이메일</label><input id="s-email" name="email" type="email">' + err('email') + '</div>' +
+      '<div class="field"><label for="s-pw">비밀번호</label><input id="s-pw" name="password" type="password"><span class="hint">8자 이상</span>' + err('password') + '</div>' +
+      '<label class="check"><input type="checkbox" name="terms"> 이용약관에 동의합니다 (필수) <button type="button" class="btn link" data-action="terms">보기</button></label>' +
+      '<label class="check"><input type="checkbox" name="privacy"> 개인정보 수집·이용에 동의합니다 (필수) <button type="button" class="btn link" data-action="terms">보기</button></label>' +
+      (e.consent ? '<p class="error" role="alert" style="margin-bottom:10px">' + esc(e.consent) + '</p>' : '') +
+      '<button class="btn primary block" type="submit" id="signup-submit" disabled>가입하기</button>' +
+      '<div class="auth-links"><span class="muted">이미 계정이 있나요?</span><button type="button" class="btn link" data-action="go-login">로그인</button></div>' +
+      '</form></div>';
+  }
+  function viewForgot() {
+    if (state.forgotSent) {
+      return '<div class="auth-wrap"><div class="auth-card"><div class="brand">팀플랜</div><h1>메일을 보냈습니다</h1>' +
+        '<p class="muted" style="margin-bottom:16px">입력한 주소로 가입된 계정이 있다면 재설정 링크를 보냈습니다. 링크는 1시간 동안, 한 번만 쓸 수 있습니다.</p>' +
+        '<button class="btn block" data-action="go-login">로그인 화면으로</button></div></div>';
+    }
+    return '<div class="auth-wrap"><form class="auth-card" data-form="forgot" novalidate>' +
+      '<div class="brand">팀플랜</div><h1>비밀번호 재설정</h1>' +
+      '<div class="field"><label for="f-email">가입한 이메일</label><input id="f-email" name="email" type="email">' +
+      (state.errors.email ? '<span class="error" role="alert">' + esc(state.errors.email) + '</span>' : '') + '</div>' +
+      '<button class="btn primary block" type="submit">메일 보내기</button>' +
+      '<div class="auth-links"><button type="button" class="btn link" data-action="go-login">로그인으로 돌아가기</button></div></form></div>';
+  }
+
+  /* --- 상단 바 --- */
+  function topbar() {
+    return '<header class="topbar"><button class="btn link brand" data-action="go-teams" style="font-size:20px">팀플랜</button>' +
+      '<span class="spacer"></span>' +
+      '<div class="menu-wrap"><button class="btn small" data-action="user-menu" aria-haspopup="true" aria-expanded="' + state.userMenu + '">' +
+      avatar('me') + ' ' + esc(state.me.name) + ' ▾</button>' +
+      (state.userMenu ? '<div class="menu"><button data-action="go-settings">계정 설정</button><div class="sep"></div><button data-action="logout">로그아웃</button></div>' : '') +
+      '</div></header>';
+  }
+
+  /* --- 내 팀 목록 --- */
+  function viewTeams() {
+    var cards = state.teams.map(function (t) {
+      return '<button class="team-card" data-action="open-team" data-id="' + t.id + '">' +
+        '<h2>' + esc(t.name) + '</h2>' +
+        '<div><span class="badge ' + t.role + '">' + (t.role === 'leader' ? '팀장' : '팀원') + '</span> <span class="muted small">팀원 ' + t.count + '명</span></div></button>';
+    }).join('');
+    var body = state.teams.length ? '<div class="team-grid">' + cards + '</div>' :
+      '<div class="empty"><p>아직 속한 팀이 없습니다.</p><div class="actions"><button class="btn primary" data-action="modal-create">+ 팀 만들기</button><button class="btn" data-action="modal-join">초대 코드로 참여</button></div></div>';
+    return '<main class="page"><div class="page-title"><h1>내 팀</h1><div class="actions">' +
+      '<button class="btn" data-action="modal-join">초대 코드로 참여</button><button class="btn primary" data-action="modal-create">+ 팀 만들기</button></div></div>' + body + '</main>';
+  }
+
+  /* --- 팀 공간 공통 --- */
+  function counts() {
+    var c = { total: state.tasks.length, done: 0, doing: 0, todo: 0, late: 0, soon: 0, unassigned: 0 };
+    state.tasks.forEach(function (t) {
+      if (t.status === '완료') c.done++; else if (t.status === '진행 중') c.doing++; else c.todo++;
+      var b = badgeOf(t); if (b === 'late') c.late++; if (b === 'soon') c.soon++;
+      if (!t.assignees.length) c.unassigned++;
+    });
+    return c;
+  }
+  function viewTeam() {
+    var c = counts();
+    var chip = function (kind, label, n, danger) {
+      return '<button class="chip' + (state.kind === kind ? ' on' : '') + '" data-action="kind" data-kind="' + kind + '"' + (danger && n ? ' style="' + (state.kind === kind ? '' : 'color:var(--late)') + '"' : '') + '>' + label + ' <b>' + n + '</b></button>';
+    };
+    var strip = '<div class="summary-strip" aria-label="요약"><span class="chip">진행률 <b>' + c.done + '/' + c.total + '</b></span>' +
+      chip('late', '지연', c.late, true) + chip('soon', '임박', c.soon, false) + chip('unassigned', '미배정', c.unassigned, false) + '</div>';
+    var tabs = [['board', '보드'], ['dashboard', '대시보드'], ['members', '팀원']].map(function (t) {
+      return '<button class="tab" role="tab" aria-selected="' + (state.tab === t[0]) + '" data-action="tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    var body = state.tab === 'board' ? viewBoard() : state.tab === 'dashboard' ? viewDashboard() : viewMembers();
+    return '<main class="page"><div class="team-head"><div class="actions"><button class="btn small" data-action="go-teams">← 내 팀</button><h1>' + esc(state.teamName) + '</h1>' +
+      (isLeader() ? '<span class="badge leader">팀장</span>' : '<span class="badge member">팀원</span>') + '</div>' +
+      '<div class="actions"><div class="menu-wrap"><button class="btn" data-action="invite-pop">초대</button>' +
+      (state.invitePop ? '<div class="menu popover" data-keep="1"><p style="font-weight:700;margin-bottom:8px">초대 링크·코드</p>' + inviteLines() + '<p class="hint">링크나 코드가 있으면 누구나 바로 참여합니다.</p></div>' : '') +
+      '</div><button class="btn primary" data-action="new-task">+ 업무 추가</button></div></div>' +
+      strip + '<div class="tabs" role="tablist">' + tabs + '</div>' + body + '</main>';
+  }
+  function inviteLines() {
+    return '<div class="invite-line"><code>teamplan.example/invite/' + esc(state.inviteToken) + '</code><button class="btn small" data-action="copy" data-what="링크">복사</button></div>' +
+      '<div class="invite-line"><code class="code-big">' + esc(state.inviteCode) + '</code><button class="btn small" data-action="copy" data-what="코드">복사</button></div>';
+  }
+
+  /* --- 보드 --- */
+  function visibleTasks() {
+    return state.tasks.filter(function (t) {
+      if (state.onlyMine && t.assignees.indexOf('me') < 0) return false;
+      if (state.kind === 'late' && badgeOf(t) !== 'late') return false;
+      if (state.kind === 'soon' && badgeOf(t) !== 'soon') return false;
+      if (state.kind === 'unassigned' && t.assignees.length) return false;
+      return true;
+    });
+  }
+  function viewBoard() {
+    var list = visibleTasks();
+    var filtered = state.onlyMine || state.kind;
+    var toolbar = '<div class="toolbar"><div class="actions">' +
+      '<label class="check" style="margin:0"><input type="checkbox" data-action="only-mine" ' + (state.onlyMine ? 'checked' : '') + '> 내 업무만 보기</label>' +
+      (state.kind ? '<button class="chip on" data-action="kind" data-kind="' + state.kind + '">' + ({ late: '지연', soon: '임박', unassigned: '미배정' })[state.kind] + ' 필터 ✕</button>' : '') +
+      '</div><span class="hint drag-hint">카드를 끌어서 놓거나 “상태 변경”으로 옮길 수 있습니다.</span></div>';
+    if (!state.tasks.length) {
+      return toolbar + '<div class="empty"><p>아직 등록된 업무가 없습니다.</p><div class="actions"><button class="btn primary" data-action="new-task">+ 첫 업무 추가</button></div></div>';
+    }
+    var colTabs = '<div class="col-tabs" role="tablist" aria-label="보드 열">' + STATUSES.map(function (s) {
+      var n = list.filter(function (t) { return t.status === s; }).length;
+      return '<button class="col-tab" role="tab" aria-selected="' + (state.boardTab === s) + '" data-action="col-tab" data-status="' + s + '">' +
+        '<span class="dot" style="background:' + STATUS_COLOR[s] + '"></span>' + s + ' <b>' + n + '</b></button>';
+    }).join('') + '</div>';
+    var cols = STATUSES.map(function (s) {
+      var items = list.filter(function (t) { return t.status === s; }).sort(byDue);
+      return '<section class="column' + (state.boardTab === s ? ' col-active' : '') + '" data-drop="' + s + '" aria-label="' + s + '">' +
+        '<h2><span><span class="dot" style="background:' + STATUS_COLOR[s] + '"></span>' + s + '</span><span class="count">' + items.length + '</span></h2>' +
+        (items.length ? items.map(cardHtml).join('') : '<p class="col-empty">' + (filtered ? '조건에 맞는 업무가 없습니다.' : '업무가 없습니다.') + '</p>') +
+        '</section>';
+    }).join('');
+    return toolbar + colTabs + '<div class="board">' + cols + '</div>';
+  }
+  function cardHtml(t) {
+    var who = t.assignees.length
+      ? t.assignees.map(function (id) { return avatar(id) ; }).join('') + '<span class="muted">' + esc(t.assignees.map(nameOf).join(', ')) + '</span>'
+      : '<span class="unassigned">미배정</span>';
+    var menu = state.menuFor === t.id
+      ? '<div class="menu" data-keep="1">' + STATUSES.map(function (s) {
+          return '<button class="' + (s === t.status ? 'current' : '') + '" data-action="set-status" data-id="' + t.id + '" data-status="' + s + '">' + (s === t.status ? '✓ ' : '') + s + '</button>';
+        }).join('') + '</div>' : '';
+    return '<article class="card" draggable="true" data-id="' + t.id + '">' +
+      '<button class="card-title" data-action="open-task" data-id="' + t.id + '">' + esc(t.title) + '</button>' +
+      '<div class="card-meta"><span>' + dueText(t) + '</span>' + badgeHtml(t) + '</div>' +
+      '<div class="card-foot"><div class="assignees">' + who + '</div>' +
+      '<div class="menu-wrap"><button class="btn small" data-action="status-menu" data-id="' + t.id + '" aria-haspopup="true">상태 변경</button>' + menu + '</div></div></article>';
+  }
+
+  /* --- 대시보드 --- */
+  function workloads() {
+    var map = {};
+    state.members.forEach(function (m) { map[m.id] = 0; });
+    state.tasks.forEach(function (t) {
+      t.assignees.forEach(function (id) { if (map[id] !== undefined) map[id] += 1 / t.assignees.length; });
+    });
+    return map;
+  }
+  function viewDashboard() {
+    var c = counts();
+    var pct = c.total ? Math.round(c.done / c.total * 100) : 0;
+    var load = workloads();
+    var max = Math.max(1, c.unassigned);
+    state.members.forEach(function (m) { if (load[m.id] > max) max = load[m.id]; });
+    var rows = state.members.map(function (m) {
+      return '<div class="work-row"><span class="who">' + avatar(m.id) + esc(m.name) + '</span>' +
+        '<div class="bar"><span style="width:' + (load[m.id] / max * 100) + '%"></span></div>' +
+        '<span class="val">' + (Math.round(load[m.id] * 10) / 10).toFixed(1) + '건</span></div>';
+    }).join('');
+    rows += '<div class="work-row unassigned-row"><span class="who"><span class="avatar none">?</span>미배정</span>' +
+      '<div class="bar"><span style="width:' + (c.unassigned / max * 100) + '%"></span></div><span class="val">' + c.unassigned + '건</span></div>';
+    var urgent = state.tasks.filter(badgeOf).sort(byDue);
+    var urgentHtml = urgent.length ? urgent.map(function (t) {
+      return '<button class="list-item" data-action="open-task" data-id="' + t.id + '"><span><span class="li-title">' + esc(t.title) + '</span><br><span class="muted small">' +
+        (t.assignees.length ? esc(t.assignees.map(nameOf).join(', ')) : '미배정') + '</span></span><span style="text-align:right">' + badgeHtml(t) + '<br><span class="muted small">' + shortDate(t.due) + '</span></span></button>';
+    }).join('') : '<p class="muted">지연되거나 마감이 임박한 업무가 없습니다.</p>';
+    if (!c.total) {
+      return '<div class="empty"><p>업무가 없어 아직 보여줄 현황이 없습니다.</p><div class="actions"><button class="btn primary" data-action="new-task">+ 업무 추가</button></div></div>';
+    }
+    return '<div class="stat-grid">' +
+      '<div class="stat"><div class="label"><span class="dot" style="background:var(--muted)"></span>전체</div><div class="num">' + c.total + '</div></div>' +
+      '<div class="stat"><div class="label"><span class="dot" style="background:var(--done)"></span>완료</div><div class="num">' + c.done + '</div></div>' +
+      '<div class="stat"><div class="label"><span class="dot" style="background:var(--doing)"></span>진행 중</div><div class="num">' + c.doing + '</div></div>' +
+      '<div class="stat ' + (c.late ? 'warn' : '') + '"><div class="label"><span class="dot" style="background:var(--late)"></span>지연·임박</div><div class="num">' + (c.late + c.soon) + '</div></div>' +
+      '<div class="stat unas"><div class="label"><span class="dot" style="background:#a9a28f"></span>미배정</div><div class="num">' + c.unassigned + '</div></div></div>' +
+      '<div class="panel-grid"><div class="box"><h2>전체 진행률</h2><div class="progress-line">' + pct + '% <span class="muted small" style="font-weight:400">(' + c.done + '/' + c.total + '건)</span></div>' +
+      '<div class="bar"><span style="width:' + pct + '%"></span></div><p class="hint" style="margin-top:8px">미배정 업무도 전체에 포함됩니다.</p></div>' +
+      '<div class="box"><h2>팀원별 업무량</h2>' + rows + '<p class="hint">완료한 업무도 포함하고, 공동 업무는 담당자 수로 나눠서 계산합니다.</p></div></div>' +
+      '<div class="box"><h2>지연·임박 업무</h2>' + urgentHtml + '</div>';
+  }
+
+  /* --- 팀원 탭 --- */
+  function viewMembers() {
+    var leader = isLeader();
+    var rows = state.members.slice().sort(function (a, b) { return a.joined < b.joined ? -1 : 1; }).map(function (m) {
+      var mine = m.id === 'me';
+      return '<div class="member-row">' + avatar(m.id, 'lg') + '<span class="name">' + esc(m.name) + (mine ? ' <span class="muted small">(나)</span>' : '') + '</span>' +
+        '<span class="badge ' + m.role + '">' + (m.role === 'leader' ? '팀장' : '팀원') + '</span>' +
+        '<span class="muted small">' + shortDate(m.joined) + ' 참여</span>' +
+        (leader && !mine ? '<button class="btn small" data-action="delegate" data-id="' + m.id + '">팀장 위임</button><button class="btn small danger" data-action="kick" data-id="' + m.id + '">내보내기</button>' : '') +
+        '</div>';
+    }).join('');
+    return '<div class="stack"><div class="box"><h2>팀원 ' + state.members.length + '명</h2>' + rows + '</div>' +
+      '<div class="box"><h2>초대 링크·코드</h2>' + inviteLines() +
+      '<p class="hint">모든 팀원이 보고 공유할 수 있습니다.</p>' +
+      (leader ? '<div style="margin-top:12px"><button class="btn danger" data-action="reissue">초대 코드 재발급</button> <span class="hint">유출이 의심될 때만 사용하세요.</span></div>' : '') + '</div>' +
+      '<div class="box"><h2>팀 설정</h2><div class="invite-line"><strong>' + esc(state.teamName) + '</strong>' +
+      (leader ? '<button class="btn small" data-action="modal-rename">팀 이름 수정</button>' : '') + '</div>' +
+      '<div style="margin-top:12px"><button class="btn danger" data-action="leave">팀 탈퇴</button></div></div></div>';
+  }
+
+  /* --- 계정 설정 --- */
+  function viewSettings() {
+    var e = state.errors;
+    return '<main class="page" style="max-width:560px"><div class="page-title"><h1>계정 설정</h1><button class="btn small" data-action="go-teams">← 내 팀</button></div>' +
+      '<div class="stack">' +
+      '<form class="box" data-form="rename-me" novalidate><h2>내 이름</h2><div class="field"><label for="a-name">이름(닉네임)</label><input id="a-name" name="name" type="text" maxlength="20" value="' + esc(state.me.name) + '">' +
+      (e.name ? '<span class="error" role="alert">' + esc(e.name) + '</span>' : '') + '</div><button class="btn primary" type="submit">저장</button></form>' +
+      '<div class="box"><h2>이메일</h2><p class="muted">jiwoo@example.com <span class="hint">(변경할 수 없습니다)</span></p></div>' +
+      '<form class="box" data-form="password" novalidate><h2>비밀번호 변경</h2>' +
+      '<div class="field"><label for="p1">현재 비밀번호</label><input id="p1" name="current" type="password"></div>' +
+      '<div class="field"><label for="p2">새 비밀번호</label><input id="p2" name="next" type="password"><span class="hint">8자 이상</span>' + (e.password ? '<span class="error" role="alert">' + esc(e.password) + '</span>' : '') + '</div>' +
+      '<button class="btn primary" type="submit">비밀번호 변경</button></form>' +
+      '<div class="box" style="border-color:#f1b5b5"><h2 style="color:var(--late)">계정 삭제</h2><p class="muted" style="margin-bottom:12px">모든 팀에서 탈퇴되고 계정 정보가 삭제됩니다. 되돌릴 수 없습니다.</p>' +
+      '<button class="btn danger" data-action="delete-account">계정 삭제</button></div></div></main>';
+  }
+
+  /* --- 업무 패널 --- */
+  function viewPanel() {
+    var t = state.panel.id ? task(state.panel.id) : null;
+    var isNew = !t;
+    var e = state.errors;
+    var assigns = state.members.map(function (m) {
+      return '<label><input type="checkbox" name="assignee" value="' + m.id + '"' + (t && t.assignees.indexOf(m.id) >= 0 ? ' checked' : '') + '> ' + esc(m.name) + '</label>';
+    }).join('');
+    return '<div class="overlay" data-action="close-panel"></div>' +
+      '<aside class="side-panel" role="dialog" aria-label="업무"><form data-form="task" novalidate>' +
+      '<h2>' + (isNew ? '업무 추가' : '업무 상세') + '</h2>' +
+      (isNew ? '' : '<div class="meta-box">만든 사람: ' + esc(nameOf(t.by)) + ' · ' + shortDate(t.created) + ' 생성</div>') +
+      '<div class="field"><label for="t-title">제목 (필수)</label><input id="t-title" name="title" type="text" maxlength="100" value="' + esc(t ? t.title : '') + '">' +
+      (e.title ? '<span class="error" role="alert">' + esc(e.title) + '</span>' : '') + '</div>' +
+      '<div class="field"><label for="t-desc">설명</label><textarea id="t-desc" name="desc" maxlength="2000">' + esc(t ? t.desc : '') + '</textarea></div>' +
+      '<div class="field"><label for="t-due">마감일</label><input id="t-due" name="due" type="date" value="' + esc(t && t.due ? t.due : '') + '"><span class="hint">날짜만 입력합니다. 지난 날짜도 입력할 수 있습니다.</span></div>' +
+      '<div class="field"><label>담당자 (여러 명 선택 가능)</label><div class="assign-list">' + assigns + '</div><span class="hint">선택하지 않으면 미배정입니다.</span></div>' +
+      (isNew ? '' : '<div class="field"><label for="t-status">상태</label><select id="t-status" name="status">' + STATUSES.map(function (s) {
+        return '<option' + (t.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>') +
+      '<div class="panel-actions"><div>' + (isNew ? '' : '<button type="button" class="btn danger" data-action="delete-task">삭제</button>') + '</div>' +
+      '<div class="actions"><button type="button" class="btn" data-action="close-panel">닫기</button><button class="btn primary" type="submit">저장</button></div></div>' +
+      '</form></aside>';
+  }
+
+  /* --- 모달 --- */
+  function viewModal() {
+    var m = state.modal, e = state.errors;
+    var body = '';
+    if (m.type === 'create') {
+      body = '<form data-form="create-team" novalidate><h2>팀 만들기</h2><div class="field"><label for="m-name">팀 이름</label><input id="m-name" name="name" type="text" maxlength="30">' +
+        (e.modal ? '<span class="error" role="alert">' + esc(e.modal) + '</span>' : '') + '<span class="hint">1~30자. 만든 사람이 팀장이 됩니다.</span></div>' +
+        '<div class="actions"><button type="button" class="btn" data-action="close-modal">취소</button><button class="btn primary" type="submit">만들기</button></div></form>';
+    } else if (m.type === 'join') {
+      body = '<form data-form="join-team" novalidate><h2>초대 코드로 참여</h2><div class="field"><label for="m-code">초대 코드</label><input id="m-code" name="code" type="text" maxlength="8" style="text-transform:uppercase">' +
+        (e.modal ? '<span class="error" role="alert">' + esc(e.modal) + '</span>' : '') + '<span class="hint">영문·숫자 8자리. 프로토타입에서는 ' + esc(state.inviteCode) + ' 가 유효합니다.</span></div>' +
+        '<div class="actions"><button type="button" class="btn" data-action="close-modal">취소</button><button class="btn primary" type="submit">참여하기</button></div></form>';
+    } else if (m.type === 'rename') {
+      body = '<form data-form="rename-team" novalidate><h2>팀 이름 수정</h2><div class="field"><label for="m-tn">팀 이름</label><input id="m-tn" name="name" type="text" maxlength="30" value="' + esc(state.teamName) + '">' +
+        (e.modal ? '<span class="error" role="alert">' + esc(e.modal) + '</span>' : '') + '</div>' +
+        '<div class="actions"><button type="button" class="btn" data-action="close-modal">취소</button><button class="btn primary" type="submit">저장</button></div></form>';
+    } else if (m.type === 'confirm') {
+      body = '<h2>' + esc(m.title) + '</h2><p>' + m.body + '</p><div class="actions"><button class="btn" data-action="close-modal">취소</button>' +
+        '<button class="btn ' + (m.danger ? 'danger solid' : 'primary') + '" data-action="confirm-ok">' + esc(m.ok) + '</button></div>';
+    } else if (m.type === 'info') {
+      body = '<h2>' + esc(m.title) + '</h2><p>' + m.body + '</p><div class="actions"><button class="btn primary" data-action="close-modal">확인</button></div>';
+    }
+    return '<div class="overlay" style="z-index:60" data-action="close-modal"></div><div class="modal" role="dialog" aria-modal="true">' + body + '</div>';
+  }
+
+  /* ---------- 동작 ---------- */
+  function toast(msg) {
+    var old = document.querySelector('.toast'); if (old) old.remove();
+    var el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2200);
+  }
+  function go(screen) {
+    state.screen = screen; state.errors = {}; state.panel = null; state.modal = null;
+    state.menuFor = null; state.userMenu = false; state.invitePop = false; state.forgotSent = false;
+    render(); window.scrollTo(0, 0);
+  }
+  function confirmModal(title, body, ok, danger, fn) {
+    state.modal = { type: 'confirm', title: title, body: body, ok: ok, danger: danger, fn: fn };
+    render();
+  }
+  function afterLogin() {
+    if (state.invite) {
+      var name = state.invite; state.invite = null;
+      state.teamName = name; state.tab = 'board';
+      go('team'); toast(name + ' 팀에 참여했습니다');
+    } else go('teams');
+  }
+  function leaveTeamCleanup(id) {
+    state.tasks.forEach(function (t) { t.assignees = t.assignees.filter(function (a) { return a !== id; }); });
+  }
+
+  var actions = {
+    'go-login': function () { go('login'); },
+    'go-signup': function () { go('signup'); },
+    'go-forgot': function () { go('forgot'); },
+    'go-teams': function () { go('teams'); },
+    'go-settings': function () { go('settings'); },
+    'go-invite': function () { state.invite = '캡스톤 디자인 4팀'; go('login'); },
+    'terms': function () { state.modal = { type: 'info', title: '약관 안내', body: '실제 약관과 개인정보 처리방침 문구는 아직 정해지지 않았습니다. 공개 전에 준비합니다.' }; render(); },
+    'logout': function () { state.invite = null; go('login'); },
+    'user-menu': function () { state.userMenu = !state.userMenu; state.menuFor = null; state.invitePop = false; render(); },
+    'open-team': function (el) {
+      var t = state.teams.filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (t) { state.teamName = t.name; }
+      state.tab = 'board'; state.onlyMine = false; state.kind = null; go('team');
+    },
+    'col-tab': function (el) { state.boardTab = el.dataset.status; state.menuFor = null; render(); },
+    'tab': function (el) { state.tab = el.dataset.tab; state.menuFor = null; render(); },
+    'kind': function (el) {
+      state.kind = state.kind === el.dataset.kind ? null : el.dataset.kind;
+      state.tab = 'board'; render();
+    },
+    'only-mine': function (el) { state.onlyMine = el.checked; render(); },
+    'invite-pop': function () { state.invitePop = !state.invitePop; state.menuFor = null; render(); },
+    'copy': function (el) { toast('초대 ' + el.dataset.what + '를 복사했습니다 (프로토타입)'); },
+    'new-task': function () { state.panel = { id: null }; state.errors = {}; render(); var i = document.getElementById('t-title'); if (i) i.focus(); },
+    'open-task': function (el) { state.panel = { id: Number(el.dataset.id) }; state.errors = {}; render(); },
+    'close-panel': function () { state.panel = null; state.errors = {}; render(); },
+    'delete-task': function () {
+      var id = state.panel.id;
+      confirmModal('업무를 삭제할까요?', '삭제하면 복구할 수 없습니다.', '삭제', true, function () {
+        state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
+        state.panel = null; state.modal = null; render(); toast('업무를 삭제했습니다');
+      });
+    },
+    'status-menu': function (el) {
+      var id = Number(el.dataset.id);
+      state.menuFor = state.menuFor === id ? null : id; render();
+    },
+    'set-status': function (el) {
+      var t = task(Number(el.dataset.id)); if (t) t.status = el.dataset.status;
+      state.menuFor = null; render();
+    },
+    'toggle-role': function () {
+      var me = member('me');
+      if (me.role === 'leader') { me.role = 'member'; member('m2').role = 'leader'; }
+      else { me.role = 'leader'; member('m2').role = 'member'; }
+      state.members.forEach(function (m) { if (m.id !== 'me' && m.id !== 'm2') m.role = 'member'; });
+      render();
+    },
+    'modal-create': function () { state.modal = { type: 'create' }; state.errors = {}; render(); var i = document.getElementById('m-name'); if (i) i.focus(); },
+    'modal-join': function () { state.modal = { type: 'join' }; state.errors = {}; render(); var i = document.getElementById('m-code'); if (i) i.focus(); },
+    'modal-rename': function () { state.modal = { type: 'rename' }; state.errors = {}; render(); },
+    'close-modal': function () { state.modal = null; state.errors = {}; render(); },
+    'confirm-ok': function () { var fn = state.modal && state.modal.fn; if (fn) fn(); },
+    'delegate': function (el) {
+      var id = el.dataset.id, name = nameOf(id);
+      confirmModal('팀장을 넘길까요?', esc(name) + '님이 새 팀장이 되고, 나는 일반 팀원이 됩니다.', '팀장 위임', false, function () {
+        member('me').role = 'member'; member(id).role = 'leader';
+        state.modal = null; render(); toast(name + '님에게 팀장을 넘겼습니다');
+      });
+    },
+    'kick': function (el) {
+      var id = el.dataset.id, name = nameOf(id);
+      confirmModal('팀에서 내보낼까요?', esc(name) + '님은 이 팀의 모든 데이터에 접근할 수 없게 되고, 담당 업무는 담당자에서 빠집니다.', '내보내기', true, function () {
+        leaveTeamCleanup(id);
+        state.members = state.members.filter(function (m) { return m.id !== id; });
+        state.modal = { type: 'info', title: '초대 코드를 재발급하세요', body: esc(name) + '님을 내보냈습니다. 기존 초대 링크와 코드가 유효하면 다시 들어올 수 있으니 코드를 재발급하는 것이 좋습니다.' };
+        render();
+      });
+    },
+    'reissue': function () {
+      confirmModal('초대 코드를 재발급할까요?', '이전 링크와 코드는 즉시 무효가 됩니다. 이미 참여한 팀원에게는 영향이 없습니다.', '재발급', true, function () {
+        var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = '';
+        for (var i = 0; i < 8; i++) c += chars.charAt(Math.floor(Math.random() * chars.length));
+        state.inviteCode = c; state.inviteToken = 'tp-' + Math.random().toString(16).slice(2, 12);
+        state.modal = null; render(); toast('새 초대 링크와 코드가 발급되었습니다');
+      });
+    },
+    'leave': function () {
+      var alone = state.members.length === 1;
+      var body = alone
+        ? '<span class="warn-text">마지막 팀원입니다. 탈퇴하면 팀과 모든 업무가 영구 삭제됩니다.</span>'
+        : (isLeader() ? '팀장이 탈퇴하면 가장 먼저 참여한 팀원에게 팀장이 자동으로 넘어갑니다. 내 담당 업무는 담당자에서 빠집니다.' : '내 담당 업무는 담당자에서 빠지고, 내가 만든 업무는 “(탈퇴한 팀원)”이 만든 것으로 표시됩니다.');
+      confirmModal('팀에서 탈퇴할까요?', body, '탈퇴', true, function () {
+        state.teams = state.teams.filter(function (t) { return t.name !== state.teamName; });
+        go('teams'); toast('팀에서 탈퇴했습니다 (프로토타입에서는 목록에서만 사라집니다)');
+      });
+    },
+    'delete-account': function () {
+      confirmModal('계정을 삭제할까요?', '모든 팀에서 탈퇴 처리되며 되돌릴 수 없습니다. 팀장이던 팀은 가장 먼저 참여한 팀원에게 넘어가고, 혼자였다면 팀이 삭제됩니다.', '계정 삭제', true, function () {
+        state.modal = null; go('login'); toast('계정을 삭제했습니다 (프로토타입)');
+      });
+    }
+  };
+
+  /* ---------- 폼 처리 ---------- */
+  var forms = {
+    'login': function (f) {
+      var email = f.email.value.trim();
+      if (!email || !f.password.value) { state.errors = { login: '이메일 또는 비밀번호를 확인해 주세요.' }; render(); return; }
+      state.errors = {}; afterLogin();
+    },
+    'signup': function (f) {
+      var err = {};
+      var name = f.name.value.trim();
+      if (!name) err.name = '이름을 입력해 주세요.'; else if (name.length > 20) err.name = '이름은 20자까지 입력할 수 있습니다.';
+      if (!/^\S+@\S+\.\S+$/.test(f.email.value.trim())) err.email = '이메일 형식을 확인해 주세요.';
+      if (f.password.value.length < 8) err.password = '비밀번호는 8자 이상이어야 합니다.';
+      if (!f.terms.checked || !f.privacy.checked) err.consent = '이용약관과 개인정보 수집·이용에 모두 동의해야 가입할 수 있습니다.';
+      state.errors = err;
+      if (Object.keys(err).length) { render(); return; }
+      state.me.name = name; member('me').name = name; afterLogin();
+    },
+    'forgot': function (f) {
+      if (!/^\S+@\S+\.\S+$/.test(f.email.value.trim())) { state.errors = { email: '이메일 형식을 확인해 주세요.' }; render(); return; }
+      state.errors = {}; state.forgotSent = true; render();
+    },
+    'create-team': function (f) {
+      var n = f.name.value.trim();
+      if (!n || n.length > 30) { state.errors = { modal: '팀 이름은 1~30자로 입력해 주세요.' }; render(); return; }
+      state.teams.unshift({ id: 't' + (++state.nextId), name: n, role: 'leader', count: 1 });
+      state.teamName = n; state.modal = null; state.errors = {}; state.tab = 'members';
+      state.members = state.members.filter(function (m) { return m.id === 'me'; });
+      member('me').role = 'leader'; state.tasks = [];
+      go('team'); toast('팀을 만들었습니다. 초대 링크와 코드를 공유해 보세요');
+    },
+    'join-team': function (f) {
+      var c = f.code.value.trim().toUpperCase();
+      if (c !== state.inviteCode) { state.errors = { modal: '유효하지 않은 초대 코드입니다.' }; render(); return; }
+      state.modal = null; state.errors = {}; state.teamName = '캡스톤 디자인 4팀'; state.tab = 'board';
+      go('team'); toast('팀에 참여했습니다');
+    },
+    'rename-team': function (f) {
+      var n = f.name.value.trim();
+      if (!n || n.length > 30) { state.errors = { modal: '팀 이름은 1~30자로 입력해 주세요.' }; render(); return; }
+      state.teams.forEach(function (t) { if (t.name === state.teamName) t.name = n; });
+      state.teamName = n; state.modal = null; state.errors = {}; render(); toast('팀 이름을 바꿨습니다');
+    },
+    'task': function (f) {
+      var title = f.title.value.trim();
+      if (!title) { state.errors = { title: '제목을 입력해 주세요.' }; render(); var i = document.getElementById('t-title'); if (i) i.focus(); return; }
+      var assignees = Array.prototype.slice.call(f.querySelectorAll('input[name=assignee]:checked')).map(function (x) { return x.value; });
+      var due = f.due.value || null;
+      if (state.panel.id) {
+        var t = task(state.panel.id);
+        if (!t) { state.panel = null; render(); toast('이미 삭제된 업무입니다'); return; }
+        t.title = title; t.desc = f.desc.value; t.due = due; t.assignees = assignees; t.status = f.status.value;
+      } else {
+        state.tasks.push({ id: ++state.nextId, title: title, desc: f.desc.value, due: due, status: '할 일', assignees: assignees, by: 'me', created: ymd(today0) });
+      }
+      state.panel = null; state.errors = {}; render(); toast('저장했습니다');
+    },
+    'rename-me': function (f) {
+      var n = f.name.value.trim();
+      if (!n || n.length > 20) { state.errors = { name: '이름은 1~20자로 입력해 주세요.' }; render(); return; }
+      state.me.name = n; member('me').name = n; state.errors = {}; render(); toast('이름을 바꿨습니다. 모든 팀에 반영됩니다');
+    },
+    'password': function (f) {
+      if (!f.current.value) { state.errors = { password: '현재 비밀번호를 입력해 주세요.' }; render(); return; }
+      if (f.next.value.length < 8) { state.errors = { password: '새 비밀번호는 8자 이상이어야 합니다.' }; render(); return; }
+      state.errors = {}; render(); toast('비밀번호를 변경했습니다');
+    }
+  };
+
+  /* ---------- 이벤트 연결 ---------- */
+  document.addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-action]');
+    if (el && el.type === 'checkbox') return; // change 이벤트에서 처리
+    if (el && actions[el.dataset.action]) {
+      if (el.tagName === 'DIV' && el.classList.contains('overlay') && ev.target !== el) return;
+      actions[el.dataset.action](el);
+      return;
+    }
+    // 빈 곳을 누르면 열린 메뉴를 닫는다
+    if (!ev.target.closest('.menu') && (state.menuFor || state.userMenu || state.invitePop)) {
+      state.menuFor = null; state.userMenu = false; state.invitePop = false; render();
+    }
+  });
+  document.addEventListener('change', function (ev) {
+    var box = ev.target;
+    if (box.name === 'terms' || box.name === 'privacy') {
+      var form = box.form;
+      var ok = form.terms.checked && form.privacy.checked;
+      form.querySelector('#signup-submit').disabled = !ok;
+      return;
+    }
+    var el = ev.target.closest('[data-action="only-mine"]');
+    if (el) actions['only-mine'](el);
+  });
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target.closest('form[data-form]');
+    if (!f) return;
+    ev.preventDefault();
+    forms[f.dataset.form](f);
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (state.modal) actions['close-modal']();
+    else if (state.panel) actions['close-panel']();
+    else if (state.menuFor || state.userMenu || state.invitePop) { state.menuFor = null; state.userMenu = false; state.invitePop = false; render(); }
+  });
+
+  /* 드래그 앤 드롭 */
+  var dragId = null;
+  document.addEventListener('dragstart', function (ev) {
+    var card = ev.target.closest && ev.target.closest('.card');
+    if (!card) return;
+    dragId = Number(card.dataset.id); card.classList.add('dragging');
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', String(dragId));
+  });
+  document.addEventListener('dragend', function () {
+    dragId = null;
+    document.querySelectorAll('.dragging, .over').forEach(function (n) { n.classList.remove('dragging', 'over'); });
+  });
+  document.addEventListener('dragover', function (ev) {
+    var col = ev.target.closest && ev.target.closest('.column');
+    if (!col || dragId === null) return;
+    ev.preventDefault();
+    document.querySelectorAll('.column.over').forEach(function (n) { if (n !== col) n.classList.remove('over'); });
+    col.classList.add('over');
+  });
+  document.addEventListener('drop', function (ev) {
+    var col = ev.target.closest && ev.target.closest('.column');
+    if (!col || dragId === null) return;
+    ev.preventDefault();
+    var t = task(dragId);
+    if (t && t.status !== col.dataset.drop) { t.status = col.dataset.drop; render(); toast('“' + t.title + '”을(를) ' + t.status + '(으)로 옮겼습니다'); }
+    else render();
+    dragId = null;
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
