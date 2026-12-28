@@ -1,6 +1,6 @@
 # 팀플랜 개발 작업 계획 — 첫 버전(v1)
 
-> 기준 문서: `docs/prd.md`(범위·M1~M4·완료 기준), `docs/features.md`(F1~F7), `docs/policies.md`(권한·정책 값), `docs/ui-spec.md`(화면), `docs/architecture.md`(구조), `docs/erd.md`(테이블), `docs/api-spec.md`(API A1~A29), `prototype/`
+> 기준 문서: `docs/prd.md`(범위·M1~M4·완료 기준), `docs/features.md`(F1~F7), `docs/policies.md`(권한·정책 값), `docs/ui-spec.md`(화면), `docs/architecture.md`(구조), `docs/erd.md`(테이블), `docs/api-spec.md`(API A1~A29), `prototype/`, `CLAUDE.md`(개발 업무 규칙)
 > 상태: 계획안. 프로젝트와 코드는 아직 만들지 않았다.
 > 이 문서는 작업 순서와 확인 방법만 정한다. 기능 범위·정책 값·API 필드는 위 기준 문서가 우선한다. 충돌하면 기준 문서를 따르고 이 문서를 고친다.
 
@@ -25,6 +25,8 @@
 5. **결정이 안 된 것은 만들지 않는다.** [결정 필요] 항목은 2장의 결정이 나온 뒤 구현한다. 그 전에는 그 부분을 비워 두거나 다른 작업을 먼저 한다.
 6. **보류 기능(v2)은 만들지 않는다.** 댓글, 알림, 이력, 팀원별 완료율, 이메일 변경, 팀 직접 삭제, 여러 팀 통합 "내 업무".
 7. **문서와 다르게 구현해야 하면** 코드를 먼저 바꾸지 말고 관련 문서를 고칠지 묻는다.
+8. **저장 단계.** 기본은 S3에서 DB를 연동한 뒤 기능을 만든다(erd의 제약을 처음부터 쓰기 위해). DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업을 고르면 그 작업에서만 `ArrayList` 저장소(`@Repository` 일반 클래스)를 쓰고, DB 연동 단계에서 `JpaRepository`로 바꾼다. 기술은 필요한 시점에 추가한다(S3: JPA·MySQL·Flyway, M1-1: Security·Session JDBC).
+9. **구현 규칙은 `CLAUDE.md`의 개발 업무 규칙을 따른다.** 계층별 패키지, 일반 클래스 Service(인터페이스·`Impl` 없음), Lombok DTO, Service에서 직접 변환, 생성자 주입 등. 이 문서와 다르면 그 규칙이 우선한다.
 
 ---
 
@@ -68,13 +70,13 @@ team-project-manager/
 │       ├─ main/
 │       │   ├─ java/<패키지 루트>/teamplan/     패키지 루트는 S2에서 정한다 (예: com.teamplan)
 │       │   │   ├─ TeamplanApplication.java
-│       │   │   ├─ auth/          가입·로그인·로그아웃·재설정 (Controller, Service, DTO)
-│       │   │   ├─ user/          User Entity·Repository, 내 정보·이름·비밀번호 변경·계정 삭제
-│       │   │   ├─ team/          Team·Membership, 팀 생성·목록·정보, 초대, 팀원 관리, TeamAccessService
-│       │   │   ├─ task/          Task·TaskAssignee, 업무 CRUD, 상태 변경, 지연·임박 판정
-│       │   │   ├─ dashboard/     요약·대시보드 집계
-│       │   │   ├─ common/        오류 응답·예외 처리, 정책 값 설정, Clock(KST), MailSender, 시도 제한
-│       │   │   └─ security/      Spring Security 설정, CSRF, 현재 사용자
+│       │   │   ├─ controller/    REST 컨트롤러 (AuthController, TeamController, TaskController, DashboardController ...)
+│       │   │   ├─ service/       비즈니스 로직 일반 클래스 (AuthService, TeamAccessService, TaskService ...). 인터페이스·Impl 없음
+│       │   │   ├─ repository/    DB 연동 전: ArrayList 일반 클래스 / 연동 후: JpaRepository 인터페이스
+│       │   │   ├─ dto/           요청·응답 DTO (일반 class + Lombok)
+│       │   │   ├─ entity/        User, Team, Membership, Task, TaskAssignee ... (JPA 연동 단계부터)
+│       │   │   ├─ config/        Security·CSRF 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
+│       │   │   └─ exception/     ApiException, 오류 코드 enum, @RestControllerAdvice
 │       │   └─ resources/
 │       │       ├─ application.yml
 │       │       ├─ application-local.yml.example   접속 정보 예시 (실제 파일은 저장소에 올리지 않음)
@@ -82,10 +84,10 @@ team-project-manager/
 │       │           └─ V1__init.sql                 전체 테이블·제약 + Spring Session 스키마
 │       └─ test/
 │           └─ java/<패키지 루트>/teamplan/         기능별 MockMvc 테스트, 교차 팀 접근 테스트
-└─ frontend/                      Next.js 16 · App Router · TypeScript · npm
+└─ frontend/                      Next.js 16 · App Router · JavaScript · npm
     ├─ package.json
-    ├─ next.config.ts             /api/* → localhost:8080 rewrites
-    ├─ middleware.ts              로그인 필요 경로에서 세션 쿠키 유무만 확인
+    ├─ next.config.js             /api/* → localhost:8080 rewrites
+    ├─ middleware.js              로그인 필요 경로에서 세션 쿠키 유무만 확인
     └─ src/
         ├─ app/                   라우트(page, layout)만. 로직은 얇게
         │   ├─ login/  signup/  forgot/  reset/
@@ -94,12 +96,14 @@ team-project-manager/
         │   │   └─ [teamId]/      layout(상단 바·요약 스트립·탭) + board/ dashboard/ members/
         │   └─ settings/
         ├─ features/              auth, teams, tasks, dashboard, members, account
-        │   └─ (각각) components/ hooks/ api.ts types.ts
+        │   └─ (각각) components/ hooks/ api.js
         ├─ components/            Button, Modal, ConfirmModal, SidePanel, Badge, Avatar, Toast, EmptyState
         ├─ lib/                   api 클라이언트(fetch 래퍼: CSRF·401·오류 형식), 날짜 표시(KST), 정책 상수
         └─ styles/                globals.css (prototype/styles.css의 색·간격 변수에서 출발)
 ```
 
+- 백엔드는 기능별이 아니라 계층별 패키지로 나누고(`CLAUDE.md` 개발 업무 규칙), 기능은 클래스 이름 접두사로 구분한다. 아래 "코드 영역"의 `백엔드 [Team]`은 `Team`으로 시작하는 클래스(`TeamController`, `TeamService`, `TeamRepository`, `TeamResponse`, `Team` 등)를 각 계층 패키지에 둔다는 뜻이다. `config/`와 `exception/`은 설정·공통 오류 처리용 보조 패키지다.
+- 프론트는 JavaScript(`.js`)를 쓴다. 타입 파일은 두지 않는다.
 - 프론트의 화면 문구(상태 "할 일/진행 중/완료", "(탈퇴한 팀원)")는 `features/*` 또는 `lib/` 한 곳에서 바꾼다. 서버는 코드값(`TODO` 등)만 준다.
 - 컴포넌트별 스타일은 CSS Modules(`*.module.css`), 공통 변수는 `styles/globals.css`(architecture 1.1).
 
@@ -109,7 +113,7 @@ team-project-manager/
 
 ```
 G1 ─┐
-    S1 저장소·폴더 ─┬─ S2 백엔드 골격 ─ S3 Flyway V1 ─ S4 공통(오류·정책·Clock) ─ S5 테스트 기반
+    S1 저장소·폴더 ─┬─ S2 백엔드 골격 ─ S3 DB 연동·Flyway V1 ─ S4 공통(오류·정책·Clock) ─ S5 테스트 기반
                     └─ S6 프론트 골격·프록시 ─ S7 프론트 공통(api 래퍼·UI 컴포넌트)
                                    │
 G2,G3 ─────────────────────────────┤
@@ -150,7 +154,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 
 ## 5. 작업 상세
 
-각 작업의 "참고"에는 먼저 읽을 문서 위치를, "코드 영역"에는 3장 디렉터리 기준의 위치를 적었다.
+각 작업의 "참고"에는 먼저 읽을 문서 위치를, "코드 영역"에는 3장 디렉터리 기준의 위치를 적었다. `백엔드 [Team]`처럼 대괄호로 쓴 이름은 그 이름으로 시작하는 클래스들을 각 계층 패키지에 둔다는 뜻이다(3장).
 
 ### S. 준비 단계
 
@@ -162,23 +166,23 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: `docs/`, `prototype/`의 파일이 바뀌지 않았다(`git status`로 확인). `.gitignore`에 `application-local.yml`, `node_modules`, `build`, `.next`가 있다.
 
 #### S2. 백엔드 골격
-- **범위**: Spring Boot 프로젝트 생성(Gradle Groovy, Java 21). 의존성: Web, Validation, Data JPA, Security, Session JDBC, MySQL 드라이버, Flyway, Lombok, 테스트. `application.yml`에 `ddl-auto=validate`, `hibernate.jdbc.time_zone=UTC`, JVM 시간대 KST, `utf8mb4`. `application-local.yml.example`. 패키지 루트 결정.
+- **범위**: Spring Boot 프로젝트 생성(Gradle Groovy, Java 21, Spring Boot 4.1.x 안정 버전). 처음 의존성은 Web, Validation, Lombok, 테스트만 둔다. Data JPA·MySQL 드라이버·Flyway는 S3(DB 연동 단계)에서, Security·Session JDBC는 M1-1에서 추가한다. `application.yml`에 JVM 시간대 KST 등 공통 설정, `application-local.yml.example`(DB 접속 정보 예시). 패키지 루트 결정, 계층 패키지(`controller`, `service`, `repository`, `dto`, `entity`, `config`, `exception`) 생성.
 - **참고**: architecture 1.1, 4.1, 4.2, 8.1
 - **코드 영역**: `backend/`
 - **선행**: S1
-- **확인**: 로컬 MySQL에 빈 스키마를 만들고 앱이 8080에서 뜬다. Entity가 없어도 실행 오류가 없다.
+- **확인**: 앱이 8080에서 오류 없이 뜬다. (이 단계에는 DB 연결이 없다.)
 
-#### S3. Flyway 초기 스키마 (V1)
-- **범위**: `V1__init.sql`에 8개 테이블 전부와 PK·FK(ON DELETE 동작)·UNIQUE·INDEX·CHECK, 담당자 복합 FK 2개와 그 대상 UK, `users.email`·`teams.invite_token`의 `utf8mb4_bin`, Spring Session 표준 스키마(사용하는 버전 jar의 `schema-mysql.sql`과 대조). M2 이후 테이블도 V1에 함께 넣는다(architecture 10장).
+#### S3. DB 연동과 Flyway 초기 스키마 (V1)
+- **범위**: DB 연동 단계의 시작이다. Data JPA, MySQL 드라이버, Flyway 의존성과 DB 설정(`ddl-auto=validate`, `hibernate.jdbc.time_zone=UTC`, `utf8mb4`, MySQL strict 모드)을 추가한다. `V1__init.sql`에 8개 테이블 전부와 PK·FK(ON DELETE 동작)·UNIQUE·INDEX·CHECK, 담당자 복합 FK 2개와 그 대상 UK, `users.email`·`teams.invite_token`의 `utf8mb4_bin`, Spring Session 표준 스키마(사용하는 버전 jar의 `schema-mysql.sql`과 대조). M2 이후 테이블도 V1에 함께 넣는다(architecture 10장).
 - **참고**: erd 3~4장, 8장 1번
 - **코드 영역**: `backend/src/main/resources/db/migration/`
 - **선행**: S2, **G1**(컬럼 길이)
-- **확인**: 빈 DB에서 앱을 켜면 마이그레이션이 적용된다. MySQL에서 직접 확인: 다른 팀 멤버를 담당자로 넣는 INSERT가 FK 오류, 멤버십 삭제 시 담당 행이 사라짐, `status='X'` INSERT가 CHECK 오류, 팀장인 사용자 삭제가 RESTRICT 오류.
+- **확인**: 빈 DB에서 앱을 켜면 로컬 MySQL에 연결되고 마이그레이션이 적용된다. MySQL에서 직접 확인: 다른 팀 멤버를 담당자로 넣는 INSERT가 FK 오류, 멤버십 삭제 시 담당 행이 사라짐, `status='X'` INSERT가 CHECK 오류, 팀장인 사용자 삭제가 RESTRICT 오류.
 
 #### S4. 백엔드 공통
-- **범위**: 오류 응답 형식(`code`, `message`, `fieldErrors`, 추가 필드)과 `@RestControllerAdvice`. 오류 코드 enum(api-spec 1.1 표 전체). `StaleStateException` → 404 `TASK_NOT_FOUND`. 정책 값 설정 클래스(P1, P2, P9, 팀 10개·30명). `Clock` 빈(테스트에서 고정 가능). 문자열 공통 검증(앞뒤 공백 제거 후 길이, 공백만 거부, 글자 수 기준은 G1 결과). `MailSender` 인터페이스와 로그 출력 구현.
+- **범위**: 오류 응답 형식(`code`, `message`, `fieldErrors`, 추가 필드)과 `@RestControllerAdvice`. Service는 `ApiException`(HttpStatus, 오류 코드, 메시지를 가진 `RuntimeException` 일반 클래스)을 던지고 하나의 `@RestControllerAdvice`가 api-spec 형식으로 바꾼다. 오류 코드 enum(api-spec 1.1 표 전체). `StaleStateException` → 404 `TASK_NOT_FOUND`. 정책 값 설정 클래스(P1, P2, P9, 팀 10개·30명). `Clock` 빈(테스트에서 고정 가능). 문자열 공통 검증(앞뒤 공백 제거 후 길이, 공백만 거부, 글자 수 기준은 G1 결과). `MailService` 일반 클래스(인터페이스 없이 설정으로 로컬은 링크를 로그에 출력, 운영은 SMTP 발송).
 - **참고**: api-spec 1장·1.1, architecture 4.1 규칙, 4.5, 8.1, policies 5장
-- **코드 영역**: `backend/.../common/`
+- **코드 영역**: 백엔드 `config/`, `exception/`
 - **선행**: S2, G1
 - **확인**: 테스트용 컨트롤러 또는 단위 테스트로 400(필드 오류 목록 포함)·404·409·429 응답 모양이 api-spec 1.1과 같다. 이모지 등 경계 문자열의 길이 검사 단위 테스트.
 
@@ -190,16 +194,16 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: 빈 테스트 하나가 테스트 스키마에서 Flyway를 적용하고 통과한다. 개발용 스키마의 데이터는 바뀌지 않는다.
 
 #### S6. 프론트 골격과 프록시
-- **범위**: Next.js 프로젝트 생성(App Router, TypeScript, npm). `next.config.ts`의 `/api/*` → `localhost:8080` rewrites. 3장의 라우트 폴더를 빈 페이지로 만든다. `styles/globals.css`에 프로토타입의 색·간격 변수(청록 `#0F766E`, 상태색) 옮기기.
+- **범위**: Next.js 프로젝트 생성(App Router, JavaScript, npm). `next.config.js`의 `/api/*` → `localhost:8080` rewrites. 3장의 라우트 폴더를 빈 페이지로 만든다. `styles/globals.css`에 프로토타입의 색·간격 변수(청록 `#0F766E`, 상태색) 옮기기.
 - **참고**: architecture 3.1, 3.2, 8.2, ui-spec 5장, `prototype/styles.css`
 - **코드 영역**: `frontend/`
 - **선행**: S1
 - **확인**: `localhost:3000`의 각 경로가 빈 페이지를 보여준다. 백엔드를 켠 상태에서 브라우저로 `localhost:3000/api/me`를 열면 백엔드 응답(401)이 온다.
 
 #### S7. 프론트 공통
-- **범위**: api 클라이언트(`lib/`): JSON 요청, `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더로 보냄, 오류 응답을 공통 형태로 변환, 401이면 로그인으로. 정책 상수(길이·형식, 편의 검증용). KST 날짜 표시 함수. 공통 컴포넌트: Button(요청 중 비활성), Modal, ConfirmModal, SidePanel, Badge, Avatar(이름 첫 글자 색 원, 미배정 점선), Toast, EmptyState. `me` 공유 상태(Context)와 앱 시작 시 A6 호출. `middleware.ts`(로그인 필요 경로에서 쿠키 유무만 확인).
+- **범위**: api 클라이언트(`lib/`): JSON 요청, `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더로 보냄, 오류 응답을 공통 형태로 변환, 401이면 로그인으로. 정책 상수(길이·형식, 편의 검증용). KST 날짜 표시 함수. 공통 컴포넌트: Button(요청 중 비활성), Modal, ConfirmModal, SidePanel, Badge, Avatar(이름 첫 글자 색 원, 미배정 점선), Toast, EmptyState. `me` 공유 상태(Context)와 앱 시작 시 A6 호출. `middleware.js`(로그인 필요 경로에서 쿠키 유무만 확인).
 - **참고**: architecture 3.2~3.4, 5.2, ui-spec 5장·6장, `prototype/index.html`의 마크업과 클래스
-- **코드 영역**: `frontend/src/lib/`, `components/`, `middleware.ts`
+- **코드 영역**: `frontend/src/lib/`, `components/`, `middleware.js`
 - **선행**: S6
 - **확인**: 컴포넌트를 모아 보는 임시 페이지에서 모양이 프로토타입과 같은 계열이다(배지에 글자 병기, 포인트 색 하나). 쿠키 없이 `/teams`에 가면 `/login`으로 간다.
 
@@ -210,44 +214,44 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 **단계 목표**: 가입 → 팀 생성 → 초대 링크로 다른 사람 참여 → 내 팀 목록에서 팀 선택까지 브라우저에서 된다.
 
 #### M1-1. Security 설정, CSRF, 내 정보
-- **범위**: Spring Security(세션 방식, 인증 필요 경로, 401 응답을 api-spec 형식으로), CSRF 토큰 쿠키(`XSRF-TOKEN`, JavaScript가 읽을 수 있음)와 헤더 검증, 403 `CSRF_INVALID`. `GET /api/me`(A6)가 로그인 전에도 `XSRF-TOKEN` 쿠키를 내려주게 한다. User Entity·Repository. 세션의 사용자가 DB에 없으면 세션을 버리고 401.
+- **범위**: Spring Security·Session JDBC 의존성을 추가하고, Spring Security(세션 방식, 인증 필요 경로, 401 응답을 api-spec 형식으로), CSRF 토큰 쿠키(`XSRF-TOKEN`, JavaScript가 읽을 수 있음)와 헤더 검증, 403 `CSRF_INVALID`. `GET /api/me`(A6)가 로그인 전에도 `XSRF-TOKEN` 쿠키를 내려주게 한다. User Entity·Repository. 세션의 사용자가 DB에 없으면 세션을 버리고 401.
 - **참고**: architecture 5.1, 5.2, api-spec 1장(CSRF·인증), A6
-- **코드 영역**: `backend/.../security/`, `user/`
+- **코드 영역**: 백엔드 `config/`(보안 설정), [User]
 - **선행**: S4, S5, G2
 - **확인**: 테스트 — 로그인 전 A6는 401이고 `XSRF-TOKEN` 쿠키가 설정된다. CSRF 헤더 없는 POST는 403 `CSRF_INVALID`. 존재하지 않는 사용자의 세션은 401. (Spring Security 버전에 따라 CSRF 토큰이 지연 생성되거나 마스킹되므로 SPA용 설정을 확인한다.)
 
 #### M1-2. 가입·로그인·로그아웃과 로그인 잠금
 - **범위**: A1(가입, 동의 시각 저장, 이메일 소문자, 성공 시 로그인 상태), A2(로그인, 세션 ID 재발급, `login_lockouts` 잠금: 5번째 실패부터 15분, 행 잠금으로 병렬 요청 방지, 가입하지 않은 이메일도 더미 해시 비교), A3(로그아웃, 세션 없어도 204). 세션 유휴 30일(G2 결과대로 쿠키 설정). 가입 성공 시에도 세션 ID를 새로 만든다(세션 고정 방지).
 - **참고**: features F1-1~F1-3, policies P1·P3·P5·P9, erd 4.1·4.8, api-spec A1~A3, architecture 5.1
-- **코드 영역**: `backend/.../auth/`, `user/`, `common/`(시도 제한)
+- **코드 영역**: 백엔드 [Auth], [User], 시도 제한(`service/`)
 - **선행**: M1-1
 - **확인**: 테스트 — 가입 성공 201과 쿠키, 동의 없음 400, 같은 이메일(대소문자 달라도) 409 `EMAIL_TAKEN`, 비밀번호 7자·73바이트 400. 로그인 틀림 401(가입 안 한 이메일도 같은 응답), 5번 틀린 뒤 맞는 비밀번호도 429와 `retryAfterSeconds`, `Clock`을 15분 넘기면 다시 로그인 가능, 4번 틀리고 15분 지나면 횟수 초기화. 로그아웃 후 A6 401.
 
 #### M1-3. 비밀번호 재설정
 - **범위**: A4(항상 같은 200, `attempt_logs` 1시간 3회, 가입된 이메일이면 토큰 해시 저장 후 메일 비동기 발송, 로컬은 링크를 로그에 출력), A5(토큰 검증·1회용·1시간, 비밀번호 변경, 다른 미사용 토큰 사용 처리, 그 사용자 세션 전부 삭제). 오래된 시도 기록은 셀 때 함께 삭제.
 - **참고**: features F1-4, F1-5, erd 4.2, 4.7, api-spec A4, A5, architecture 8.1(메일 로그)
-- **코드 영역**: `backend/.../auth/`, `common/`(MailSender, 시도 제한)
+- **코드 영역**: 백엔드 [Auth], `config/`(MailService), 시도 제한(`service/`)
 - **선행**: M1-2
 - **확인**: 테스트 — 가입/미가입 이메일 응답이 같다, 4번째 요청 429, 토큰으로 변경 후 새 비밀번호로 로그인, 같은 토큰 재사용 400 `RESET_TOKEN_INVALID`, 1시간 지난 토큰 400, 재설정 후 기존 세션으로 A6 401. 손으로 — 서버 로그에 찍힌 링크로 재설정된다.
 
 #### M1-4. 팀 접근 확인 (TeamAccessService)
 - **범위**: `requireMember`(없는 팀 404 `TEAM_NOT_FOUND`, 비멤버 403 `NOT_A_MEMBER`), `requireLeader`(멤버 확인 후 팀장 아니면 403 `LEADER_ONLY`). Team·Membership Entity·Repository. 오류 본문에 팀 정보를 담지 않는다.
 - **참고**: architecture 5.3, api-spec 1.1(확인 순서), erd 4.3, 4.4
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1-1, S3
 - **확인**: 단위·통합 테스트 — 네 경우(없는 팀, 비멤버, 멤버, 팀장)에 각각 예상 결과. 이후 모든 팀 API 테스트가 이 서비스를 거친다.
 
 #### M1-5. 팀 생성·내 팀 목록·팀 정보
 - **범위**: A11(사용자 행 잠금 후 10팀 상한, 팀·멤버십 한 트랜잭션, 초대 토큰 `SecureRandom` 32바이트 Base64URL, 코드 8자 `I,O,0,1` 제외, UNIQUE 충돌 시 재생성), A10(최근 참여순, `myRole`, `memberCount`), A12(팀 정보, 404/403 진입점, G3 승인 전제).
 - **참고**: features F2-1, F2-5, erd 4.3, 4.4, api-spec A10~A12, architecture 4.3(설계 판단)
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1-4, G3
 - **확인**: 테스트 — 생성 후 만든 사람이 `LEADER`이고 목록에 나온다, 11번째 팀 409 `TEAM_LIMIT_REACHED`, 이름 공백만 400, 다른 사용자 목록에는 안 나온다, A12 비멤버 403·없는 팀 404, 초대 코드 형식(8자, 제외 문자 없음).
 
 #### M1-6. 초대(링크 확인·링크 참여·코드 참여·초대 정보 보기)
 - **범위**: A15(인증 없음, 팀 이름만), A16(사용자 → 팀 순서로 잠금, 이미 멤버면 `alreadyMember=true`, 30명·10팀 상한), A14(코드 정규화, 실패 시 `attempt_logs` 기록, 1시간 10회 초과 429, 상한 409는 실패로 세지 않음), A17(팀 멤버 누구나). 재참여는 새 멤버십 행.
 - **참고**: features F2-2~F2-4, F2-6, policies 4.4, erd 5.2, api-spec A14~A17
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1-5
 - **확인**: 테스트 — 유효 토큰 A15 200, 없는 토큰 404(로그인 없이), A16으로 참여 후 A10에 팀이 보인다, 이미 멤버면 200·`alreadyMember=true`, 31번째 참여 409 `TEAM_FULL`, 소문자 코드로 참여 성공, 틀린 코드 11번째 429, A17은 팀원도 200이고 비멤버는 403.
 
@@ -261,7 +265,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M1-8. 내 팀 목록과 팀 공간 틀
 - **범위**: `/teams`(팀 카드: 이름·역할 배지·인원수, 빈 상태 안내, 팀 만들기 모달, 코드 참여 모달, 상한 안내, 계정 메뉴). `/teams/[teamId]` 레이아웃: 팀 이름, 역할 배지, 팀 전환 드롭다운(A10), [초대] 팝오버(A17, 링크·코드 복사), 탭 [보드][대시보드][팀원], 404 "팀을 찾을 수 없습니다" / 403 "이 팀에 접근할 수 없습니다"(두 화면 모두 내 팀 목록 링크). 요약 스트립 자리는 M3에서 채운다. 팀 생성 직후 새 팀 **보드**로 이동하고 초대 안내를 보여준다(프로토타입은 팀원 탭으로 가므로 따르지 않는다).
 - **참고**: ui-spec 2.5, 2.6, features F2-1, F2-5, F2-6, api-spec A10~A12, A14, A17, `prototype/index.html`(viewTeams, viewTeam, inviteLines)
-- **코드 영역**: `frontend/src/app/teams/`, `app/teams/[teamId]/layout.tsx`, `features/teams/`
+- **코드 영역**: `frontend/src/app/teams/`, `app/teams/[teamId]/layout.js`, `features/teams/`
 - **선행**: S7, M1-5, M1-6
 - **확인**: 손으로 — 팀을 만들면 보드로 가고 초대 링크·코드를 복사할 수 있다, 코드로 다른 계정이 참여한다, 다른 사람 팀 ID를 주소에 넣으면 접근 불가 안내, 없는 ID면 찾을 수 없음 안내, 팀원 계정에서도 초대 팝오버가 보인다.
 
@@ -275,7 +279,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M1-10. 교차 팀 접근 테스트
 - **범위**: 팀 A의 멤버가 팀 B의 `/api/teams/{B}/**` 모든 API에 접근하면 403, 없는 팀이면 404인지 확인하는 테스트 묶음. `/api/teams/{teamId}/**`의 모든 Controller 메서드가 접근 확인을 거치는지 점검하는 테스트(새 API를 추가하면 실패하도록). M2~M4에서 API가 생길 때마다 이 묶음에 추가한다.
 - **참고**: prd 7.3, 9장, architecture 5.3, 10.1
-- **코드 영역**: `backend/src/test/.../security/` 또는 `team/`
+- **코드 영역**: `backend/src/test/`
 - **선행**: M1-4 (이후 계속 확장)
 - **확인**: 테스트가 M1의 팀 API(A12, A17) 전부를 덮고 통과한다. 접근 확인을 일부러 빼면 테스트가 실패한다.
 
@@ -290,35 +294,35 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M2-1. 업무·담당자 Entity
 - **범위**: Task Entity(값 변경은 `changeStatus` 같은 메서드), TaskAssignee 연결 Entity(`@ManyToMany` 쓰지 않음, `team_id`는 업무에서 읽어 채움), Repository는 `findByIdAndTeamId`처럼 팀 조건 조회만. 열 정렬 `due_date IS NULL, due_date, id`.
 - **참고**: erd 4.5, 4.6, 8장 2·3번, architecture 4.1 규칙, 5.3
-- **코드 영역**: `backend/.../task/`
+- **코드 영역**: 백엔드 [Task]
 - **선행**: M1 완료
 - **확인**: Repository 테스트 — 다른 팀 ID로 조회하면 비어 있다, 정렬 순서가 맞다, `validate`가 통과한다.
 
 #### M2-2. 업무 등록·상세·수정·삭제 API
 - **범위**: A25(제목만으로 등록, 상태 TODO, 만든 사람, 마감일 범위 2000-01-01~2099-12-31·지난 날짜 허용, 담당자는 멤버만·중복 합침·최대 30), A24(상세, `createdBy.name`은 현재 멤버면 이름 아니면 null), A26(전체 교체, 마지막 저장 적용, 상태 처리는 G5 결과), A28(영구 삭제). 이미 삭제된 업무 404 `TASK_NOT_FOUND`. `deadlineState`는 M3-1 전까지 항상 `NONE`으로 두거나 M3-1을 먼저 해도 된다.
 - **참고**: features F3-1~F3-4, policies 4.5, P7, erd 5.3, api-spec A24~A26, A28
-- **코드 영역**: `backend/.../task/`
+- **코드 영역**: 백엔드 [Task]
 - **선행**: M2-1, **G5**
 - **확인**: 테스트 — 제목만 등록 201, 공백 제목 400, 2100-01-01 400, 어제 날짜 허용, 비멤버 담당자 400 `ASSIGNEE_NOT_MEMBER`, 수정으로 담당자 비우면 미배정, 삭제 후 상세·수정 404, 다른 팀 업무 ID 404, 만든 사람이 팀을 떠나면 `createdBy.name=null`(멤버십을 직접 지워 확인). 교차 팀 테스트에 추가.
 
 #### M2-3. 상태 변경 API
 - **범위**: A27(3값, 모든 방향, 같은 상태도 200, 이미 삭제 404).
 - **참고**: features F4-2, api-spec A27
-- **코드 영역**: `backend/.../task/`
+- **코드 영역**: 백엔드 [Task]
 - **선행**: M2-2
 - **확인**: 테스트 — `DONE` → `TODO` 가능, 잘못된 값 400, 삭제된 업무 404. 교차 팀 테스트에 추가.
 
 #### M2-4. 팀원 목록 조회 API (담당자 선택용)
 - **범위**: A19(이름·역할·참여 시각, 참여 시각 순, 이메일 없음). 팀원 탭 화면과 관리 동작은 M4.
 - **참고**: features F7-2, api-spec A19
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1 완료
 - **확인**: 테스트 — 멤버 200, 비멤버 403, 응답에 이메일이 없다. 교차 팀 테스트에 추가.
 
 #### M2-5. 보드 조회 API
 - **범위**: A23의 `tasks`(정렬된 전체, 설명 제외). `summary`는 M3-3에서 채우거나 지금 함께 만든다(G6 결과에 따라 변경 API 응답 형태도 맞춘다).
 - **참고**: features F4-1, api-spec A23, architecture 4.4
-- **코드 영역**: `backend/.../task/`
+- **코드 영역**: 백엔드 [Task]
 - **선행**: M2-2, G6
 - **확인**: 테스트 — 마감일 빠른 순, 마감일 없는 업무는 끝, 다른 팀 업무가 섞이지 않는다, 업무 0건이면 빈 배열.
 
@@ -354,7 +358,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M3-1. 지연·임박 판정
 - **범위**: `TaskService` 한 곳에서 `deadlineState` 계산(KST 오늘, 완료·마감일 없음은 NONE, 마감 3일 전~당일 SOON, 다음 날부터 LATE). A23~A27 응답에 적용.
 - **참고**: features F5-1, policies 4.5, P4, architecture 4.4, api-spec A23 비고
-- **코드 영역**: `backend/.../task/`
+- **코드 영역**: 백엔드 [Task]
 - **선행**: M2 완료
 - **확인**: `Clock` 고정 테스트 — 마감 4일 전 NONE, 3일 전 SOON, 당일 SOON, 다음 날 LATE, 완료면 NONE, UTC로는 전날이지만 KST로는 다음 날인 시각(예: UTC 15:30)에서 KST 기준으로 판정.
 
@@ -368,21 +372,21 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M3-3. 요약 숫자와 요약 스트립 필터
 - **범위**: 백엔드 — `DashboardService`에서 `summary`(total, todo, inProgress, done, late, soon, unassigned; 미배정은 상태와 무관) 계산, A23에 포함. 프론트 — 팀 공간 상단에 "진행률 6/10 · 지연 1 · 임박 2 · 미배정 1" 항상 표시(세 탭 공통), 지연·임박·미배정을 누르면 보드로 이동해 필터(다시 누르면 해제, 새로 고침하면 꺼짐), 내 업무만 보기와 함께 쓰기, 조건에 맞는 업무 없음 안내. 업무를 바꾼 뒤 숫자 갱신은 G6 결과대로.
 - **참고**: features F4-4, ui-spec 2.7, 4장, api-spec A23, architecture 4.4, `prototype/index.html`(counts, chip, visibleTasks)
-- **코드 영역**: `backend/.../dashboard/`, `task/`, `frontend/src/app/teams/[teamId]/layout.tsx`, `features/tasks/`
+- **코드 영역**: 백엔드 [Dashboard], [Task], `frontend/src/app/teams/[teamId]/layout.js`, `features/tasks/`
 - **선행**: M3-1, **G6**
 - **확인**: 테스트 — 예시 데이터에서 각 숫자가 맞다. 손으로 — 숫자를 누르면 그 업무만 보이고 숫자와 보이는 카드 수가 같다, 대시보드 탭에서 눌러도 보드로 이동한다, 업무를 옮기면 숫자가 바뀐다.
 
 #### M3-4. 대시보드
 - **범위**: A29 — `summary`(A23과 같은 계산), `workloads`(현재 팀원 전원, 완료 포함, 1/N 합산 후 소수 첫째 자리 반올림 한 번), `attentionTasks`(지연·임박, 마감일 빠른 순). 화면 — 요약 카드(전체/완료/진행 중/지연·임박/미배정), 진행률 "60% (6/10건)"(반올림은 G8 결과), 업무 0건 안내, 팀원별 막대와 "2.5건" 숫자, "공동 업무는 나눠서 계산" 설명, "미배정 N건", 지연·임박 목록(클릭하면 업무 패널), 빈 상태. 팀원별 완료율은 넣지 않는다.
 - **참고**: features F6-1~F6-3, ui-spec 2.9, api-spec A29, `prototype/index.html`(viewDashboard, workloads)
-- **코드 영역**: `backend/.../dashboard/`, `frontend/src/app/teams/[teamId]/dashboard/`, `features/dashboard/`
+- **코드 영역**: 백엔드 [Dashboard], `frontend/src/app/teams/[teamId]/dashboard/`, `features/dashboard/`
 - **선행**: M3-3, **G8**
 - **확인**: 테스트 — 3명 공동 업무 1건이면 각자 0.3, 맡은 업무가 없는 팀원도 0으로 나온다, `attentionTasks`와 보드의 LATE/SOON 업무가 같다, 교차 팀 403. 손으로 — 업무를 완료·삭제하면 다시 열 때 진행률이 바뀐다.
 
 #### M3-5. 초대 코드 재발급
 - **범위**: A18(팀장만, 토큰과 코드 함께 교체, UNIQUE 충돌 시 재생성). 화면은 팀원 탭이 생기는 M4-8에서 붙인다. 지금은 API와 테스트만.
 - **참고**: features F7-1, erd 5.4, api-spec A18
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1-6
 - **확인**: 테스트 — 재발급 후 옛 토큰 A15·A16 404, 옛 코드 A14 404, 새 값으로 참여 가능, 기존 팀원은 계속 접근, 팀원이 요청하면 403 `LEADER_ONLY`. 교차 팀 테스트에 추가.
 
@@ -397,49 +401,49 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 #### M4-1. 팀을 떠나는 공통 처리 (`removeMember`)
 - **범위**: `MembershipService.removeMember()` 하나: 팀 행 `PESSIMISTIC_WRITE` 잠금 → 팀장 여부·남은 멤버 수 확인 → 팀장이면 `joined_at, id` 순 첫 번째에게 위임 / 마지막 한 명이면 확인 플래그 없으면 409, 있으면 팀 삭제 → 멤버십 삭제(담당자 DB 자동 삭제). 삭제 후 영속성 컨텍스트 정리. 락 대기 초과·FK 위반은 한 번 재시도 후 409.
 - **참고**: architecture 7.4, erd 5.1, 8장 3·6번, policies 4.1, 4.2
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M3 완료
 - **확인**: 테스트 — 일반 팀원 제거 시 담당 행만 사라지고 업무는 남는다(완료 업무 포함), 담당자 0명이면 미배정, 팀장 제거 시 가장 먼저 참여한 사람이 팀장(재참여자는 뒤, 같은 시각이면 id 작은 쪽), 마지막 한 명은 플래그 없이 409·아무것도 안 바뀜, 플래그 있으면 팀·업무 삭제. 동시성 테스트(두 사람이 동시에 탈퇴해도 멤버 0명 팀이나 멤버 아닌 팀장이 남지 않는다).
 
 #### M4-2. 팀원 내보내기 API
 - **범위**: A20(팀장만, 팀장 대상은 409 `LEADER_CANNOT_BE_REMOVED`, 이미 떠난 사람 404 `MEMBER_NOT_FOUND`, `removeMember` 사용).
 - **참고**: features F7-3, policies 4.3, api-spec A20
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M4-1
 - **확인**: 테스트 — 내보낸 사람의 모든 팀 API 403, 그 사람이 만든 업무의 `createdBy.name=null`, 같은 링크로 재참여 가능하고 재참여 후 이름이 다시 보인다(담당자는 복구 안 됨). 교차 팀 테스트에 추가.
 
 #### M4-3. 팀 탈퇴 API
 - **범위**: A22(`/members/me`가 `{userId}`보다 먼저 해석, `confirmTeamDeletion`, 응답 `teamDeleted`·`newLeaderUserId`).
 - **참고**: features F7-6, api-spec A22, 7장
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M4-1, G9
 - **확인**: 테스트 — 팀원 탈퇴 200, 팀장 탈퇴 시 `newLeaderUserId`, 마지막 한 명 409 후 플래그로 삭제, 탈퇴 후 그 팀 403.
 
 #### M4-4. 팀장 위임 API
 - **범위**: A21(팀장만, 팀 행 잠금, 대상이 현재 멤버, 본인이면 409 `INVALID_LEADER_TARGET`).
 - **참고**: features F7-4, api-spec A21
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M4-1
 - **확인**: 테스트 — 위임 후 새 팀장만 팀장 전용 API 성공, 이전 팀장은 403, 떠난 사람에게 위임하면 404.
 
 #### M4-5. 팀 이름 수정 API
 - **범위**: A13(팀장만, 1~30자, 공백 처리).
 - **참고**: features F7-5, api-spec A13
-- **코드 영역**: `backend/.../team/`
+- **코드 영역**: 백엔드 [Team]
 - **선행**: M1-5
 - **확인**: 테스트 — 팀장 200, 팀원 403, 공백만 400, 다른 팀원의 A10에 새 이름.
 
 #### M4-6. 계정 삭제 API
 - **범위**: A9(비밀번호 재입력 없음, `confirmTeamDeletion`, 409에 `teamsToDelete`, 잠금 순서는 G10 결과대로, 소속 팀을 팀 id 오름차순으로 `removeMember`, 그 이메일의 `login_lockouts`·`attempt_logs`와 사용자 id의 코드 실패 기록 삭제, 세션을 principal로 삭제, 마지막에 `users` 삭제, 한 트랜잭션).
 - **참고**: features F1-8, policies 4.6, erd 5.1, api-spec A9, architecture 7.4
-- **코드 영역**: `backend/.../user/`, `team/`
+- **코드 영역**: 백엔드 [User], [Team]
 - **선행**: M4-1, **G9**, **G10**
 - **확인**: 테스트 — 삭제 후 같은 정보로 로그인 401, 다른 기기 세션도 401, 팀장이던 팀은 자동 위임, 혼자인 팀이 있으면 플래그 없이 409·아무것도 안 지워짐, 만든 업무는 남고 `createdBy`가 `{null, null}`, 시도 기록 행이 남지 않는다.
 
 #### M4-7. 이름 수정·비밀번호 변경 API
 - **범위**: A7(1~20자, 모든 팀에 반영), A8(현재 비밀번호 확인, `login_lockouts` 공유로 5회 오입력 15분, 성공 시 그 행 삭제, 현재 세션 빼고 다른 세션 삭제).
 - **참고**: features F1-6, F1-7, policies 결정 21, P3, erd 4.8, api-spec A7, A8
-- **코드 영역**: `backend/.../user/`
+- **코드 영역**: 백엔드 [User]
 - **선행**: M1-2
 - **확인**: 테스트 — 이름 변경 후 다른 팀원의 A19·A24에 새 이름, 비밀번호 변경 후 새 비밀번호로 로그인·옛 비밀번호 401, 현재 세션 유지·다른 세션 401, 현재 비밀번호 5회 틀리면 A8 429이고 A2도 429.
 
@@ -497,6 +501,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 docs/development-plan.md의 [작업 ID]를 구현해 줘.
 
 - 먼저 이 작업의 "참고"에 적힌 문서 위치를 읽어.
+- `CLAUDE.md`의 개발 업무 규칙(패키지, Service, DTO, Lombok, 예외 처리)을 따라.
 - 범위 밖의 기능이나 보류 기능(v2)은 만들지 마.
 - 문서끼리 다르거나 [결정 필요]가 남아 있으면 구현하지 말고 질문해.
 - 정책 값은 policies.md 5장의 값을 공통 설정에서 가져와 써.
@@ -510,6 +515,7 @@ docs/development-plan.md의 [작업 ID]를 구현해 줘.
 
 **받은 결과를 볼 때 확인할 것**
 - Controller에서 Repository를 직접 부르거나 Entity를 응답으로 내보내지 않았는지(architecture 4.1).
+- Service 인터페이스·`Impl`, Mapper 클래스, `record`, Builder, `@Autowired` 필드 주입이 없는지(CLAUDE.md 개발 업무 규칙).
 - `findById`로 업무를 가져오지 않았는지(팀 조건 조회만, architecture 5.3).
 - 정책 숫자(20, 30, 100, 5, 15 등)가 코드 곳곳에 직접 쓰이지 않았는지.
 - 프론트가 지연·임박이나 요약 숫자를 브라우저 시간으로 다시 계산하지 않았는지(architecture 3.4).

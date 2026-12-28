@@ -20,7 +20,7 @@
 | 담당자 저장 | `task_assignees`에 `team_id`를 두고 `(team_id, user_id)`를 `memberships`에 복합 FK로 연결. **DB가 "팀 멤버만 담당자"를 보장**하고 멤버십을 지우면 담당자가 자동 삭제된다. | 단순 `(task_id, user_id)` + Service 검증: 간단하지만 검증이나 정리를 빠뜨리면 잘못된 데이터가 조용히 남는다. |
 | ID 형태 | 모든 테이블 `BIGINT AUTO_INCREMENT` | 팀 공개용 UUID 추가: 팀 존재 추측은 막지만 컬럼과 코드가 늘고, 팀 안의 데이터는 멤버 확인으로 이미 보호된다. |
 | 초대 정보 | `teams.invite_token`, `teams.invite_code` 컬럼 | `team_invites` 별도 테이블: 이력은 남지만 v1에는 이력이 필요 없고 테이블이 하나 더 생긴다. |
-| 스키마 관리 | **M1부터 Flyway**. JPA는 `ddl-auto=validate`로 일치만 검증한다. | 초기 `ddl-auto`: 복합 FK, CHECK, 정렬 규칙이 자동 생성되지 않아 핵심 제약이 빠진 채 개발하게 된다. |
+| 스키마 관리 | **DB 연동 단계(development-plan S3)부터 Flyway**. JPA는 `ddl-auto=validate`로 일치만 검증한다. | 초기 `ddl-auto`: 복합 FK, CHECK, 정렬 규칙이 자동 생성되지 않아 핵심 제약이 빠진 채 개발하게 된다. |
 | 로그인 잠금 | **5번째 실패 시각부터 정확히 15분**. `login_lockouts` 테이블에 저장한다. 잠금 기준은 이메일뿐이고, 다른 사람이 내 이메일로 실패를 반복해 잠글 수 있는 위험은 v1에서 감수한다. | 최근 15분 안 실패 5건 방식: 구현은 단순하지만 잠금 시작 시각이 불분명하다. IP 기준 추가: 개인정보(IP) 수집이 늘어난다. |
 | 실패 횟수 초기화 | 마지막 실패로부터 15분이 지나거나 로그인에 성공하면 0으로 돌아간다. | 성공할 때만 초기화: 오래전 실패가 쌓여 정상 사용자가 잠길 수 있다. |
 | 재참여 시각 | 팀을 나갔다가 다시 참여하면 **새 행**이고 `joined_at`은 재참여 시각이다. 동률이면 `memberships.id`가 작은 사람이 먼저다. | 최초 참여 시각 유지: 예전 기록을 따로 보관해야 한다. |
@@ -522,7 +522,7 @@ erDiagram
 
 ## 8. 구현할 때 주의할 점
 
-1. **스키마는 M1부터 Flyway로 만든다(결정).** 이 설계의 핵심 제약은 JPA 자동 생성(`ddl-auto`)으로는 만들어지지 않는다. JPA는 `ddl-auto=validate`로 Entity와 테이블이 맞는지만 검증한다. 첫 마이그레이션(V1)에 들어갈 것:
+1. **스키마는 DB 연동 단계(development-plan S3)부터 Flyway로 만든다(결정).** 이 설계의 핵심 제약은 JPA 자동 생성(`ddl-auto`)으로는 만들어지지 않는다. JPA는 `ddl-auto=validate`로 Entity와 테이블이 맞는지만 검증한다. 첫 마이그레이션(V1)에 들어갈 것:
    - 8개 테이블과 PK, FK(ON DELETE 동작 포함), UNIQUE, INDEX
    - 담당자 복합 FK 2개와 그 대상이 되는 `uk_memberships_team_user`, `uk_tasks_id_team`
    - `tasks.status`의 CHECK

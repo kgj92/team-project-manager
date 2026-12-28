@@ -16,7 +16,7 @@
 
 | 기술 | 맡는 일 | 맡지 않는 일 |
 |---|---|---|
-| **Next.js** (React, TypeScript) | 화면 렌더링, 라우팅, 폼 입력 검사(편의용), 화면 상태 관리, API 호출 | 업무 규칙, 권한 판단, DB 접근 |
+| **Next.js** (React, JavaScript) | 화면 렌더링, 라우팅, 폼 입력 검사(편의용), 화면 상태 관리, API 호출 | 업무 규칙, 권한 판단, DB 접근 |
 | **Spring Boot** | REST API, 인증·세션, 권한 확인, 정책 검증(P1~P9), 집계 계산, 메일 발송 | 화면 그리기 |
 | **Spring Data JPA** | Entity와 테이블 매핑, Repository로 조회·저장 | 업무 규칙 |
 | **MySQL** | 영구 저장, 고유·외래키 제약 | 계산 로직 |
@@ -24,17 +24,21 @@
 **원칙**
 - 규칙의 최종 판단은 항상 서버가 한다. 화면의 버튼 숨김(예: 팀장 전용 버튼)은 편의일 뿐이며 서버가 다시 확인한다(ui-spec 1장).
 - 프론트와 백엔드는 **별도 프로젝트**로 두고 HTTP(JSON)로만 통신한다. Next.js의 서버 기능(API Routes, Server Actions로 DB 접근)은 쓰지 않는다. 규칙이 한 곳(Spring)에만 있게 하기 위해서다.
-- 현재 서비스에 필요 없는 기술은 넣지 않는다: Redis, 메시지 큐, WebSocket(실시간 동기화 없음, features 결정), 별도 인증 서버, GraphQL, 마이크로서비스.
+- 현재 서비스에 필요 없는 기술은 넣지 않는다: Redis, Kafka·메시지 큐, MapStruct·ModelMapper, QueryDSL, WebSocket(실시간 동기화 없음, features 결정), 별도 인증 서버, GraphQL, 마이크로서비스.
 
 ### 1.1 상세 버전·도구 (확정)
 
 | 영역 | 결정 |
 |---|---|
-| 백엔드 | Spring Boot 4.1, Java 21 LTS, Gradle(Groovy DSL), Spring Data JPA, Spring Security, Spring Session JDBC, Lombok |
-| DB | MySQL 8.4 LTS (로컬 설치), Flyway(M1부터), JPA `ddl-auto=validate` |
-| 프론트엔드 | Next.js 16 계열(App Router), TypeScript, Node.js LTS, npm |
+| 백엔드 | Spring Boot 4.1.x(안정 버전), Java 21 LTS, Gradle(Groovy DSL), Lombok. DB 연동 단계(development-plan S3)에서 Spring Data JPA를, 인증 단계(M1-1)에서 Spring Security·Spring Session JDBC를 추가한다 |
+| DB | MySQL 8.4 LTS (MySQL 8 계열, 로컬 설치), DB 연동 단계(S3)부터 Flyway, JPA `ddl-auto=validate` |
+| 프론트엔드 | Next.js 16 계열(App Router), React, JavaScript, CSS, Node.js LTS, npm |
 | 스타일 | 전역 CSS(색·간격 변수) + 컴포넌트별 CSS Modules. UI·CSS 라이브러리 없음 |
 | 백엔드 테스트 | JUnit, MockMvc, 로컬 MySQL의 테스트 전용 스키마 (개발 DB와 분리) |
+
+**구현 규칙과 저장 단계**
+- 패키지, 클래스, Lombok, DTO, 예외 처리 같은 코딩 규칙은 `CLAUDE.md`의 개발 업무 규칙이 기준이다. 이 문서의 구조 설명과 다르면 그 규칙을 따른다. 기능·정책·API·DB 구조·기술 스택을 바꿔야 하면 먼저 확인한다.
+- 저장 단계: DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업에서만 메모리 저장소(`ArrayList`)를 쓴다. DB 연동 단계(development-plan S3)부터는 MySQL, Spring Data JPA, Flyway를 쓴다. 기술은 필요한 작업에서 추가한다(JPA·MySQL·Flyway는 S3, Spring Security·Session JDBC는 M1-1).
 
 **프로젝트를 만들 때 확인할 사항** (이번에 공식 문서로 끝까지 확인하지 못했다)
 - Spring Boot 4.1이 Java 21을 지원하는 범위. 4.x의 최소 요구가 Java 17이라는 것만 확인했다.
@@ -90,13 +94,14 @@ team-project-manager/
 frontend/src/
 ├─ app/            라우트(page, layout)만 둔다. 로직은 얇게.
 ├─ features/       기능별 묶음: auth, teams, tasks, dashboard, members, account
-│   └─ (각각) components/ , hooks/ , api.ts , types.ts
+│   └─ (각각) components/ , hooks/ , api.js
 ├─ components/     공통 UI: 버튼, 모달, 패널, 배지, 아바타
 ├─ lib/            api 클라이언트(fetch 래퍼), 날짜 표시 함수
 └─ styles/         프로토타입의 styles.css를 바탕으로 한 전역 스타일
 ```
 
-- API 호출은 `features/*/api.ts`에만 모으고, 컴포넌트는 직접 `fetch`하지 않는다. 서버 주소·오류 처리·401 처리를 한 곳에서 한다.
+- API 호출은 `features/*/api.js`에만 모으고, 컴포넌트는 직접 `fetch`하지 않는다. 서버 주소·오류 처리·401 처리를 한 곳에서 한다.
+- JavaScript를 쓰므로 타입 파일은 두지 않는다. 응답 필드는 `docs/api-spec.md`를 보고 쓴다. 데이터 요청은 `fetch`만 쓰고 별도 HTTP 요청 라이브러리는 도입하지 않는다.
 - 스타일은 프로토타입의 `styles.css`(청록 `#0F766E`, 상태색)를 바탕으로 한다. 색·간격 같은 공통 변수는 전역 CSS(`styles/`)에 두고, 컴포넌트별 스타일은 CSS Modules로 나눈다(확정). UI 라이브러리와 Tailwind는 도입하지 않는다.
 - 드래그 앤 드롭은 프로토타입처럼 브라우저 기본 기능을 쓴다. 모바일은 [상태 변경] 메뉴가 주 수단이다(ui-spec 2.7). 별도 라이브러리는 도입하지 않는다.
 - 데이터 가져오기는 처음에는 `useEffect`와 직접 만든 훅으로 한다. 서버 데이터 캐시 라이브러리(TanStack Query 등)는 필요해지면 그때 검토한다.
@@ -129,35 +134,40 @@ frontend/src/
 
 ### 4.1 계층과 역할
 
-배운 계층 구조를 그대로 쓰고, 기능별 패키지로 나눈다.
+계층 구조를 쓰고, 계층별 패키지(`controller`, `service`, `repository`, `dto`, `entity`)로 나눈다. 기능은 클래스 이름 접두사로 구분한다.
 
 | 계층 | 역할 | 팀플랜에서의 예 |
 |---|---|---|
-| **Controller** | URL과 HTTP를 받고 DTO로 주고받는다. 규칙은 넣지 않고 Service만 부른다. | `TaskController`: 업무 등록·수정·삭제·상태 변경·조회 |
-| **Service** | 업무 규칙, 권한 확인, 트랜잭션, 집계. **규칙은 모두 여기에 둔다.** | `TaskService`, `MembershipService`, `DashboardService` |
-| **Repository** | Spring Data JPA 인터페이스. 조회·저장만 한다. | `TaskRepository`, `MembershipRepository` |
-| **Entity** | 테이블과 매핑되는 클래스. API 응답으로 직접 내보내지 않는다. | `User`, `Team`, `Membership`, `Task` |
-| **DTO** | API 요청·응답 전용 객체. 요청 DTO에는 입력 검증(Bean Validation), 응답 DTO에는 화면에 필요한 값만 담는다. | `TaskCreateRequest`, `TaskResponse` |
+| **Controller** (`controller`) | `@RestController`에 `@GetMapping`·`@PostMapping`·`@PutMapping`·`@PatchMapping`·`@DeleteMapping` 중 필요한 것을 쓰고, `@PathVariable`·`@RequestParam`·`@RequestBody`로 받아 `ResponseEntity`와 `HttpStatus`로 명세대로 응답한다. 규칙은 넣지 않고 Service만 부른다. | `TaskController`: 업무 등록·수정·삭제·상태 변경·조회 |
+| **Service** (`service`) | `@Service` 일반 클래스(인터페이스와 `Impl` 없음). 업무 규칙, 권한 확인, 트랜잭션, 집계, Entity와 DTO의 변환을 맡는다. **규칙은 모두 여기에 둔다.** | `TaskService`, `MembershipService`, `DashboardService` |
+| **Repository** (`repository`) | DB 연동 전에는 `ArrayList`를 가진 `@Repository` 일반 클래스, 연동 후에는 `JpaRepository<Entity, Long>`을 상속하는 인터페이스. 조회·저장만 한다. | `TaskRepository`, `MembershipRepository` |
+| **Entity** (`entity`) | 테이블과 매핑되는 클래스. API 응답으로 직접 내보내지 않는다. | `User`, `Team`, `Membership`, `Task` |
+| **DTO** (`dto`) | 일반 class에 private 필드. 요청 DTO는 `@Getter`, `@NoArgsConstructor`(필요한 `@Setter`)와 입력 검증(Bean Validation), 응답 DTO는 `@Getter`, `@AllArgsConstructor`. 화면에 필요한 값만 담는다. | `TaskCreateRequest`, `TaskResponse` |
 
 규칙
 - Entity를 Controller 밖으로 내보내지 않는다. (순환 참조, 비밀번호 해시 노출, 불필요한 필드 노출 방지)
 - Controller에서 Repository를 직접 부르지 않는다.
-- 트랜잭션은 Service 메서드 단위(`@Transactional`)로 건다.
-- **Lombok 사용 지침 (추천)**: Entity에는 `@Getter`와 `@NoArgsConstructor(access = AccessLevel.PROTECTED)`만 쓴다. `@Data`, `@Setter`, 연관관계가 포함된 `@ToString`, `@EqualsAndHashCode`는 쓰지 않는다(지연 로딩 문제와 순환 참조, 의도하지 않은 값 변경 방지). 값 변경은 의미 있는 이름의 메서드(예: `changeStatus`)로 한다. DTO는 필요에 따라 Lombok이나 Java `record`를 쓴다.
+- 트랜잭션은 Service 메서드 단위로 건다. `jakarta.transaction.Transactional`을 쓰고, 수정은 엔티티를 조회한 뒤 수정 메서드를 호출해 변경 감지를 이용한다.
+- **Lombok 사용 지침**: Entity에는 `@Getter`와 `@NoArgsConstructor`(접근 수준은 `AccessLevel.PROTECTED` 추천)를 쓰고, 필요한 매개변수 생성자와 수정 메서드를 둔다. `@Data`, Entity 전체의 `@Setter`, 연관관계가 포함된 `@ToString`, `@EqualsAndHashCode`는 쓰지 않는다(지연 로딩 문제와 순환 참조, 의도하지 않은 값 변경 방지). 값 변경은 의미 있는 이름의 메서드(예: `changeStatus`)로 한다. Controller와 Service는 `@RequiredArgsConstructor`와 `private final` 필드로 생성자 주입하고 `@Autowired` 필드 주입은 쓰지 않는다.
+- Entity와 DTO의 변환은 Service에서 getter와 `new`로 직접 한다. Mapper 클래스, 매핑 프레임워크, `record`, Builder, 불필요한 추상 클래스·인터페이스는 만들지 않는다.
 - 정책 값(P1, P2, P9, 팀 10개·30명)은 한 설정 클래스에 모은다. `policies.md` 5장이 단일 출처이므로 숫자를 코드 곳곳에 흩뿌리지 않는다.
 
-### 4.2 패키지 구조 (추천)
+### 4.2 패키지 구조 (`CLAUDE.md` 개발 업무 규칙)
+
+계층별 패키지로 나누고, 기능은 클래스 이름 접두사로 구분한다(`AuthController`, `TeamService`, `TaskRepository`, `TaskCreateRequest`처럼).
 
 ```
 backend/src/main/java/.../teamplan/
-├─ auth/        로그인, 가입, 비밀번호 재설정 (Controller, Service, DTO)
-├─ user/        User Entity·Repository, 내 정보·계정 삭제
-├─ team/        Team, Membership, 초대, 팀 관리
-├─ task/        Task Entity, 업무 CRUD, 상태 변경, 지연·임박 판정
-├─ dashboard/   요약·대시보드 집계
-├─ common/      예외 처리, 오류 응답, 정책 값, 시간(KST) 설정, 메일 발송
-└─ security/    Spring Security 설정, 현재 사용자 확인
+├─ controller/   REST 컨트롤러 (AuthController, TeamController, TaskController, DashboardController ...)
+├─ service/      비즈니스 로직 일반 클래스 (AuthService, TeamAccessService, MembershipService, TaskService, DashboardService ...). 인터페이스와 Impl 없음
+├─ repository/   DB 연동 전: ArrayList를 가진 @Repository 일반 클래스 / 연동 후: JpaRepository<Entity, Long> 인터페이스
+├─ dto/          요청·응답 DTO (일반 class + Lombok)
+├─ entity/       User, Team, Membership, Task, TaskAssignee, PasswordResetToken, AttemptLog, LoginLockout (JPA 연동 단계부터)
+├─ config/       Spring Security·CSRF 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
+└─ exception/    ApiException, 오류 코드 enum, @RestControllerAdvice
 ```
+
+`config/`와 `exception/`은 계층 패키지가 아니라 설정과 공통 오류 처리를 두는 보조 패키지다.
 
 ### 4.3 Entity와 테이블
 
@@ -214,6 +224,7 @@ backend/src/main/java/.../teamplan/
 | 429 | 시도 제한(P9) |
 
 - 응답 `code` 목록과 필드별 오류 형식은 `docs/api-spec.md` 1.1이 기준이다.
+- Service는 `ApiException`(HttpStatus, 오류 `code`, 메시지를 가진 `RuntimeException` 일반 클래스)을 던지고, 하나의 `@RestControllerAdvice`가 위 형식으로 바꾼다. api-spec에 공통 오류 JSON 형식이 있으므로 `ResponseStatusException`은 쓰지 않는다.
 - **저장 직전에 다른 사람이 업무를 삭제하면** `UPDATE`가 0행이 되어 Hibernate가 `StaleStateException`을 던진다. 이를 404 `TASK_NOT_FOUND`로 바꾸는 처리를 `@RestControllerAdvice`에 둔다. 그렇지 않으면 P7의 "이미 삭제된 업무입니다" 안내 대신 500이 나온다.
 - 락 대기 초과나 FK 위반(팀장 RESTRICT)은 서비스에서 한 번 다시 시도한 뒤 409로 바꿔 응답한다. 사용자에게 500이 나가지 않게 한다.
 
@@ -361,7 +372,7 @@ backend/src/main/java/.../teamplan/
 - 비밀번호·DB 접속 정보는 코드에 쓰지 않고 `application-local.yml`(저장소에 올리지 않음)과 환경 변수로 둔다.
 - 서버(JVM) 시간대는 KST, DB 연결은 `utf8mb4`로 설정한다. **JDBC 연결 시간대는 UTC로 맞추고**(`hibernate.jdbc.time_zone=UTC`) 시각은 `Instant`로 다룬다. 이를 빠뜨리면 KST 값이 UTC로 저장되어 재설정 링크 만료와 로그인 잠금이 9시간 어긋난다(erd 2장).
 - MySQL은 strict 모드(`STRICT_TRANS_TABLES`, 8.4 기본값)로 둔다. 길이를 넘는 값이 조용히 잘려 저장되지 않고 오류가 되게 한다. 입력 글자 수는 유니코드 문자 기준이며 요청 단계에서 먼저 검증한다.
-- 비밀번호 재설정 메일: 로컬에서는 메일을 실제로 보내지 않고 **재설정 링크를 서버 로그에 출력**한다. 메일 발송은 인터페이스 하나(`MailSender`)로 감싸 두고, 로컬은 로그 구현, 운영은 실제 SMTP 구현으로 바꾼다. 별도 메일 서버를 띄우지 않는다.
+- 비밀번호 재설정 메일: 로컬에서는 메일을 실제로 보내지 않고 **재설정 링크를 서버 로그에 출력**한다. 메일 발송은 `MailService` 일반 클래스 하나로 감싸고(인터페이스를 따로 두지 않는다), 설정 값으로 로컬은 로그 출력, 운영은 실제 SMTP 발송으로 바꾼다. 별도 메일 서버를 띄우지 않는다.
 
 ### 8.2 프론트와 백엔드 연결 (확정: 프록시)
 
@@ -387,7 +398,7 @@ backend/src/main/java/.../teamplan/
 | 9-4 | CSRF | Spring CSRF 토큰 사용 | 5.2 |
 | 9-5 | 쿠키 속성 | `HttpOnly`, `SameSite=Lax`, 운영 `Secure`, 30일 (P3에서 따라온 값) | 5.1 |
 | 9-6 | 시도 제한(P9) 저장 | MySQL 테이블. 로그인은 `login_lockouts`(5번째 실패 시각부터 15분, 비밀번호 변경의 현재 비밀번호 오입력과 공유), 재설정·코드 입력은 `attempt_logs` | 4.3, erd.md |
-| 9-7 | 스키마 관리 | **M1부터 Flyway**, JPA는 `ddl-auto=validate` (erd.md 설계 후 변경) | (아래 참고) |
+| 9-7 | 스키마 관리 | **DB 연동 단계(development-plan S3)부터 Flyway**, JPA는 `ddl-auto=validate` (erd.md 설계 후 변경) | (아래 참고) |
 | 9-8 | 없는 팀·비멤버 응답 | **없는 팀 404, 비멤버 403** | 4.5, 5.3 |
 | 9-9 | 초대 코드 문자 | `I, O, 0, 1` 제외 | 4.3 |
 | 9-10 | MySQL 실행 | 로컬 설치 | 8.1 |
@@ -440,3 +451,4 @@ prd 8장의 M1~M4를 **기능을 세로로 잘라** 진행한다. 한 단계가 
 - 9-8(없는 팀 404, 비멤버 403)은 `ui-spec.md` 2.6에 반영했다.
 - API의 필드·오류 코드 상세는 `docs/api-spec.md`가 기준이다. 6장 표는 그 요약이다.
 - 정책 검토(policies 결정 17~22)에서 찾은 빈틈을 4.3, 4.5, 5.1~5.3, 3.4, 7.4, 8.1에 반영했다.
+- 구현 코딩 규칙(계층별 패키지, 일반 클래스 Service, Lombok DTO, Service에서 직접 변환 등)은 `CLAUDE.md` 개발 업무 규칙이 기준이다. 이 문서의 4.1, 4.2, 4.5, 8.1과 `development-plan.md`는 그 규칙에 맞춰 고쳤다.
