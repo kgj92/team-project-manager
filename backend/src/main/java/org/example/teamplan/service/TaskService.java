@@ -16,7 +16,9 @@ import org.example.teamplan.dto.TaskCountsResponse;
 import org.example.teamplan.dto.TaskCreateRequest;
 import org.example.teamplan.dto.TaskDetailResponse;
 import org.example.teamplan.dto.TaskListResponse;
+import org.example.teamplan.dto.TaskStatusRequest;
 import org.example.teamplan.dto.TaskSummaryResponse;
+import org.example.teamplan.dto.TaskUpdateRequest;
 import org.example.teamplan.entity.Membership;
 import org.example.teamplan.entity.Task;
 import org.example.teamplan.entity.TaskAssignee;
@@ -153,8 +155,92 @@ public class TaskService {
     }
 
     // ------------------------------------------------------------------
+    // 상태 변경 (api-spec A27)
+    // ------------------------------------------------------------------
+
+    public TaskDetailResponse changeStatus(Long teamId, Long userId, Long taskId, TaskStatusRequest request) {
+        Task task = findTeamTask(teamId, userId, taskId);
+        task.changeStatus(TaskStatus.valueOf(request.getStatus()));
+        return toDetailResponse(task);
+    }
+
+    // ------------------------------------------------------------------
+    // 업무 상세·수정·삭제 (api-spec A24, A26, A28)
+    // ------------------------------------------------------------------
+
+    public TaskDetailResponse getTask(Long teamId, Long userId, Long taskId) {
+        return toDetailResponse(findTeamTask(teamId, userId, taskId));
+    }
+
+    public TaskDetailResponse updateTask(Long teamId, Long userId, Long taskId, TaskUpdateRequest request) {
+        Task task = findTeamTask(teamId, userId, taskId);
+
+        // 검사를 모두 끝낸 뒤에 바꾼다
+        String title = request.getTitle().trim();
+        if (title.isEmpty() || title.codePointCount(0, title.length()) > MAX_TITLE_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+        }
+        String description = request.getDescription();
+        if (description.codePointCount(0, description.length()) > MAX_DESCRIPTION_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+        }
+        LocalDate dueDate = request.getDueDate();
+        if (dueDate != null && (dueDate.isBefore(MIN_DUE_DATE) || dueDate.isAfter(MAX_DUE_DATE))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+        }
+        List<Long> assigneeIds = new ArrayList<>();
+        for (Long assigneeId : request.getAssigneeUserIds()) {
+            if (assigneeId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED");
+            }
+            if (membershipRepository.findByTeamIdAndUserId(teamId, assigneeId) == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ASSIGNEE_NOT_MEMBER");
+            }
+            if (!assigneeIds.contains(assigneeId)) {
+                assigneeIds.add(assigneeId);
+            }
+        }
+
+        task.update(title, description, dueDate);
+        taskAssigneeRepository.deleteByTaskId(taskId);
+        for (Long assigneeId : assigneeIds) {
+            taskAssigneeRepository.save(new TaskAssignee(taskId, assigneeId, teamId));
+        }
+        return toDetailResponse(task);
+    }
+
+    public void deleteTask(Long teamId, Long userId, Long taskId) {
+        Task task = findTeamTask(teamId, userId, taskId);
+        taskAssigneeRepository.deleteByTaskId(taskId);
+        taskRepository.delete(task);
+    }
+
+    // ------------------------------------------------------------------
     // 조회·변환 도우미 (등록 메서드에서도 쓸 수 있다)
     // ------------------------------------------------------------------
+
+    /** 팀과 소속을 확인하고 그 팀의 업무를 찾는다. 다른 팀의 업무는 없는 업무와 똑같이 응답한다. */
+    private Task findTeamTask(Long teamId, Long userId, Long taskId) {
+        if (teamRepository.findById(teamId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
+        }
+        if (membershipRepository.findByTeamIdAndUserId(teamId, userId) == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MEMBER");
+        }
+        Task task = taskRepository.findByIdAndTeamId(taskId, teamId);
+        if (task == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND");
+        }
+        return task;
+    }
+
+    private TaskDetailResponse toDetailResponse(Task task) {
+        List<Long> assigneeIds = findAssigneeIdsByTask(task.getTeamId()).get(task.getId());
+        if (assigneeIds == null) {
+            assigneeIds = new ArrayList<>();
+        }
+        return toDetailResponse(task, assigneeIds, findMemberNames(task.getTeamId()));
+    }
 
     /** 현재 팀 멤버의 userId -> 이름. 담당자와 만든 사람의 이름 표시에 쓴다. */
     private Map<Long, String> findMemberNames(Long teamId) {

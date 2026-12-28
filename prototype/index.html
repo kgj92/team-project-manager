@@ -387,7 +387,7 @@
       '<div class="field"><label for="t-due">마감일</label><input id="t-due" name="due" type="date" value="' + esc(t && t.due ? t.due : '') + '"><span class="hint">날짜만 입력합니다. 지난 날짜도 입력할 수 있습니다.</span></div>' +
       '<div class="field"><label>담당자 (여러 명 선택 가능)</label><div class="assign-list">' + assigns + '</div><span class="hint">선택하지 않으면 미배정입니다.</span></div>' +
       (isNew ? '' : '<div class="field"><label for="t-status">상태</label><select id="t-status" name="status">' + STATUSES.map(function (s) {
-        return '<option' + (t.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>') +
+        return '<option' + (t.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select><span class="hint">상태는 선택하면 바로 저장됩니다.</span></div>') +
       '<div class="panel-actions"><div>' + (isNew ? '' : '<button type="button" class="btn danger" data-action="delete-task">삭제</button>') + '</div>' +
       '<div class="actions"><button type="button" class="btn" data-action="close-panel">닫기</button><button class="btn primary" type="submit">저장</button></div></div>' +
       '</form></aside>';
@@ -540,6 +540,21 @@
     }
   };
 
+  /* 패널의 상태는 고르는 즉시 저장한다. 화면을 다시 그리되 아직 저장하지 않은 입력값은 그대로 둔다. */
+  function saveStatus(status) {
+    var t = task(state.panel.id);
+    if (!t) return;
+    var f = document.querySelector('form[data-form="task"]');
+    var title = f.title.value, desc = f.desc.value, due = f.due.value;
+    var checked = Array.prototype.map.call(f.querySelectorAll('input[name=assignee]'), function (x) { return x.checked; });
+    t.status = status;
+    render();
+    f = document.querySelector('form[data-form="task"]');
+    f.title.value = title; f.desc.value = desc; f.due.value = due;
+    Array.prototype.forEach.call(f.querySelectorAll('input[name=assignee]'), function (x, i) { x.checked = checked[i]; });
+    toast('상태를 ' + status + '(으)로 바꿨습니다');
+  }
+
   /* ---------- 폼 처리 ---------- */
   var forms = {
     'login': function (f) {
@@ -591,7 +606,7 @@
       if (state.panel.id) {
         var t = task(state.panel.id);
         if (!t) { state.panel = null; render(); toast('이미 삭제된 업무입니다'); return; }
-        t.title = title; t.desc = f.desc.value; t.due = due; t.assignees = assignees; t.status = f.status.value;
+        t.title = title; t.desc = f.desc.value; t.due = due; t.assignees = assignees;
       } else {
         state.tasks.push({ id: ++state.nextId, title: title, desc: f.desc.value, due: due, status: '할 일', assignees: assignees, by: 'me', created: ymd(today0) });
       }
@@ -631,6 +646,7 @@
       form.querySelector('#signup-submit').disabled = !ok;
       return;
     }
+    if (box.id === 't-status') { saveStatus(box.value); return; }
     var el = ev.target.closest('[data-action="only-mine"]');
     if (el) actions['only-mine'](el);
   });

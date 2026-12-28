@@ -47,6 +47,14 @@ public class TaskAssigneeRepository {
         return taskAssignee;
     }
 
+    public void deleteByTaskId(Long taskId) {
+        for (int i = taskAssignees.size() - 1; i >= 0; i--) {
+            if (taskAssignees.get(i).getTaskId().equals(taskId)) {
+                taskAssignees.remove(i);
+            }
+        }
+    }
+
     /** 팀의 모든 업무의 담당자 연결. 없으면 빈 목록을 반환한다. */
     public List<TaskAssignee> findByTeamId(Long teamId) {
         List<TaskAssignee> result = new ArrayList<>();

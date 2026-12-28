@@ -70,6 +70,9 @@ public class ApiExceptionHandler {
         if (code.equals("NOT_A_MEMBER")) {
             return "이 팀에 접근할 수 없습니다.";
         }
+        if (code.equals("TASK_NOT_FOUND")) {
+            return "이미 삭제된 업무입니다.";
+        }
         if (code.equals("ASSIGNEE_NOT_MEMBER")) {
             return "이 팀의 멤버만 담당자로 지정할 수 있습니다.";
         }

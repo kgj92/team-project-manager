@@ -60,6 +60,20 @@ public class TaskRepository {
         return task;
     }
 
+    public void delete(Task task) {
+        tasks.remove(task);
+    }
+
+    /** 그 팀의 업무가 아니거나 없으면 null을 반환한다. */
+    public Task findByIdAndTeamId(Long id, Long teamId) {
+        for (Task task : tasks) {
+            if (task.getId().equals(id) && task.getTeamId().equals(teamId)) {
+                return task;
+            }
+        }
+        return null;
+    }
+
     /** 팀의 업무 전체. 마감일이 빠른 순, 마감일이 없는 업무는 아래, 같으면 id 순. 없으면 빈 목록을 반환한다. */
     public List<Task> findByTeamIdOrdered(Long teamId) {
         List<Task> result = new ArrayList<>();

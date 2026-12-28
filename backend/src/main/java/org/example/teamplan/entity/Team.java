@@ -2,17 +2,43 @@ package org.example.teamplan.entity;
 
 import java.time.Instant;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 팀 (erd.md teams). 초대 토큰·코드는 초대 기능 단계에서 추가한다. */
+/** 팀 (erd.md teams). 초대 토큰·코드의 값은 초대 기능 단계에서 만든다. */
+@Entity
+@Table(name = "teams")
 @Getter
 @NoArgsConstructor
 public class Team {
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "name", nullable = false, length = 30)
     private String name;
+
+    @Column(name = "leader_user_id", nullable = false)
     private Long leaderUserId;
+
+    @Column(name = "invite_token", nullable = false, unique = true, length = 64)
+    private String inviteToken;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "invite_code", nullable = false, unique = true, length = 8)
+    private String inviteCode;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     public Team(Long id, String name, Long leaderUserId, Instant createdAt) {
