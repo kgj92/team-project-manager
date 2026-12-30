@@ -59,7 +59,7 @@ public class TaskService {
 
     public TaskListResponse getTaskList(Long teamId, Long userId) {
         // 1. 팀 존재 확인: 없으면 404
-        if (teamRepository.findById(teamId) == null) {
+        if (!teamRepository.existsById(teamId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
         }
         // 2. 팀 소속 확인: 멤버가 아니면 403
@@ -90,7 +90,7 @@ public class TaskService {
 
     public TaskDetailResponse createTask(Long teamId, Long userId, TaskCreateRequest request) {
         // 1. 팀 존재 확인
-        if (teamRepository.findById(teamId) == null) {
+        if (!teamRepository.existsById(teamId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
         }
         // 2. 팀 소속 확인 (업무 등록은 팀 멤버 누구나 가능)
@@ -221,7 +221,7 @@ public class TaskService {
 
     /** 팀과 소속을 확인하고 그 팀의 업무를 찾는다. 다른 팀의 업무는 없는 업무와 똑같이 응답한다. */
     private Task findTeamTask(Long teamId, Long userId, Long taskId) {
-        if (teamRepository.findById(teamId) == null) {
+        if (!teamRepository.existsById(teamId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
         }
         if (membershipRepository.findByTeamIdAndUserId(teamId, userId) == null) {
@@ -247,7 +247,7 @@ public class TaskService {
         Map<Long, String> memberNames = new HashMap<>();
         List<Membership> memberships = membershipRepository.findByTeamId(teamId);
         for (Membership membership : memberships) {
-            User user = userRepository.findById(membership.getUserId());
+            User user = userRepository.findById(membership.getUserId()).orElse(null);
             if (user != null) {
                 memberNames.put(user.getId(), user.getName());
             }

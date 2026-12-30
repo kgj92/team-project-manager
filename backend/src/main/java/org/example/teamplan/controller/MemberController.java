@@ -3,6 +3,8 @@ package org.example.teamplan.controller;
 import org.example.teamplan.dto.MemberListResponse;
 import org.example.teamplan.service.MemberService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,13 +15,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class MemberController {
 
-    // TODO: 로그인(세션) 구현 단계에서 로그인한 사용자로 바꾼다. TaskController의 개발용 사용자와 같다.
-    private static final Long DEV_USER_ID = 1L;
-
     private final MemberService memberService;
 
     @GetMapping("/api/teams/{teamId}/members")
-    public ResponseEntity<MemberListResponse> getMemberList(@PathVariable Long teamId) {
-        return ResponseEntity.ok(memberService.getMemberList(teamId, DEV_USER_ID));
+    public ResponseEntity<MemberListResponse> getMemberList(@AuthenticationPrincipal Jwt jwt,
+                                                            @PathVariable Long teamId) {
+        return ResponseEntity.ok(memberService.getMemberList(teamId, userIdOf(jwt)));
+    }
+
+    /** 검증을 통과한 토큰의 sub가 회원 ID다. */
+    private Long userIdOf(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
     }
 }

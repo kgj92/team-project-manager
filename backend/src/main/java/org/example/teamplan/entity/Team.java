@@ -41,6 +41,19 @@ public class Team {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** 새 팀. 만든 사람이 팀장이다. */
+    public void changeLeader(Long leaderUserId) {
+        this.leaderUserId = leaderUserId;
+    }
+
+    public Team(String name, Long leaderUserId, String inviteToken, String inviteCode, Instant createdAt) {
+        this.name = name;
+        this.leaderUserId = leaderUserId;
+        this.inviteToken = inviteToken;
+        this.inviteCode = inviteCode;
+        this.createdAt = createdAt;
+    }
+
     public Team(Long id, String name, Long leaderUserId, Instant createdAt) {
         this.id = id;
         this.name = name;

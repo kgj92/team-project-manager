@@ -8,6 +8,7 @@ CREATE TABLE users (
     name                VARCHAR(20)  NOT NULL,
     email               VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     password_hash       VARCHAR(100) NOT NULL,
+    password_changed_at DATETIME(6)  NULL,
     terms_accepted_at   DATETIME(6)  NOT NULL,
     privacy_accepted_at DATETIME(6)  NOT NULL,
     created_at          DATETIME(6)  NOT NULL,

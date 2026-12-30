@@ -1,33 +1,29 @@
 package org.example.teamplan.repository;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-
 import org.example.teamplan.entity.Team;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-/** 임시 저장소: 서버 메모리의 ArrayList에 가상 팀을 둔다. */
-@Repository
-public class TeamRepository {
+import jakarta.persistence.LockModeType;
 
-    private final List<Team> teams = new ArrayList<>();
+public interface TeamRepository extends JpaRepository<Team, Long> {
 
-    public TeamRepository() {
-        Instant now = Instant.now();
-        // 팀 1: 개발용 사용자(1번)가 팀장이다.
-        teams.add(new Team(1L, "캡스톤 디자인 4팀", 1L, now));
-        // 팀 2: 개발용 사용자는 멤버가 아니다. (권한 없음 테스트용)
-        teams.add(new Team(2L, "알고리즘 스터디", 5L, now));
-    }
+    Team findByInviteToken(String inviteToken);
 
-    /** 팀이 없으면 null을 반환한다. */
-    public Team findById(Long teamId) {
-        for (Team team : teams) {
-            if (team.getId().equals(teamId)) {
-                return team;
-            }
-        }
-        return null;
-    }
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Team t where t.id = :id")
+    Team findForUpdateById(@Param("id") Long id);
+
+    /** 인원 확인과 참여 사이에 다른 참여가 끼어들지 않게 팀 행을 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Team findForUpdateByInviteToken(String inviteToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Team findForUpdateByInviteCode(String inviteCode);
+
+    boolean existsByInviteToken(String inviteToken);
+
+    boolean existsByInviteCode(String inviteCode);
 }

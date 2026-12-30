@@ -17,7 +17,7 @@
 | 기술 | 맡는 일 | 맡지 않는 일 |
 |---|---|---|
 | **Next.js** (React, JavaScript) | 화면 렌더링, 라우팅, 폼 입력 검사(편의용), 화면 상태 관리, API 호출 | 업무 규칙, 권한 판단, DB 접근 |
-| **Spring Boot** | REST API, 인증·세션, 권한 확인, 정책 검증(P1~P9), 집계 계산, 메일 발송 | 화면 그리기 |
+| **Spring Boot** | REST API, 인증(JWT), 권한 확인, 정책 검증(P1~P9), 집계 계산, 메일 발송 | 화면 그리기 |
 | **Spring Data JPA** | Entity와 테이블 매핑, Repository로 조회·저장 | 업무 규칙 |
 | **MySQL** | 영구 저장, 고유·외래키 제약 | 계산 로직 |
 
@@ -30,7 +30,7 @@
 
 | 영역 | 결정 |
 |---|---|
-| 백엔드 | Spring Boot 4.1.x(안정 버전), Java 21 LTS, Gradle(Groovy DSL), Lombok. DB 연동 단계(development-plan S3)에서 Spring Data JPA를, 인증 단계(M1-1)에서 Spring Security·Spring Session JDBC를 추가한다 |
+| 백엔드 | Spring Boot 4.1.x(안정 버전), Java 21 LTS, Gradle(Groovy DSL), Lombok. DB 연동 단계(development-plan S3)에서 Spring Data JPA를, 인증 단계(M1-1)에서 Spring Security(OAuth2 Resource Server)를 추가한다 |
 | DB | MySQL 8.4 LTS (MySQL 8 계열, 로컬 설치), DB 연동 단계(S3)부터 Flyway, JPA `ddl-auto=validate` |
 | 프론트엔드 | Next.js 16 계열(App Router), React, JavaScript, CSS, Node.js LTS, npm |
 | 스타일 | 전역 CSS(색·간격 변수) + 컴포넌트별 CSS Modules. UI·CSS 라이브러리 없음 |
@@ -38,7 +38,7 @@
 
 **구현 규칙과 저장 단계**
 - 패키지, 클래스, Lombok, DTO, 예외 처리 같은 코딩 규칙은 `CLAUDE.md`의 개발 업무 규칙이 기준이다. 이 문서의 구조 설명과 다르면 그 규칙을 따른다. 기능·정책·API·DB 구조·기술 스택을 바꿔야 하면 먼저 확인한다.
-- 저장 단계: DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업에서만 메모리 저장소(`ArrayList`)를 쓴다. DB 연동 단계(development-plan S3)부터는 MySQL, Spring Data JPA, Flyway를 쓴다. 기술은 필요한 작업에서 추가한다(JPA·MySQL·Flyway는 S3, Spring Security·Session JDBC는 M1-1).
+- 저장 단계: DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업에서만 메모리 저장소(`ArrayList`)를 쓴다. DB 연동 단계(development-plan S3)부터는 MySQL, Spring Data JPA, Flyway를 쓴다. 기술은 필요한 작업에서 추가한다(JPA·MySQL·Flyway는 S3, Spring Security·Resource Server는 M1-1).
 
 **프로젝트를 만들 때 확인할 사항** (이번에 공식 문서로 끝까지 확인하지 못했다)
 - Spring Boot 4.1이 Java 21을 지원하는 범위. 4.x의 최소 요구가 Java 17이라는 것만 확인했다.
@@ -84,7 +84,7 @@ team-project-manager/
 
 - 업무 패널은 페이지가 아니라 팀 공간 위에 뜨는 오른쪽 패널이다. 열림 상태는 화면 상태(3.3)로 관리한다.
 - 팀 공간 공통 틀(상단 바, 요약 스트립, 탭)은 `/teams/[teamId]` 레이아웃 하나로 두고 세 탭이 공유한다.
-- 로그인 필요 경로는 Next.js의 미들웨어에서 세션 쿠키가 있는지만 확인해 `/login`으로 보낸다. 쿠키가 진짜 유효한지는 서버만 판단한다. (3.4)
+- 로그인 필요 경로는 API가 401이면 `/login`으로 보낸다. 토큰은 `localStorage`에 있어 Next.js 미들웨어에서는 볼 수 없다. 토큰이 유효한지는 서버만 판단한다. (3.4)
 
 ### 3.2 폴더 구조 (추천)
 
@@ -116,13 +116,14 @@ frontend/src/
 | 업무 패널·모달·메뉴·팝오버 열림, 폼 입력, 오류 문구 | 컴포넌트 상태 | 닫힘 |
 | 드래그 중인 카드, 토스트, 메일 발송 후 안내 전환 | 컴포넌트 상태 | 초기화 |
 | 로그인한 사용자 정보(`me`) | 앱 전체 공유 상태(Context) | 서버에서 다시 받음 |
+| 액세스 토큰(JWT) | `localStorage` (`lib/token.js`) | 유지 (30일, P3) |
 | **초대 토큰** | `sessionStorage` | **유지** (F2-3: 가입 도중 새로 고침해도 팀 정보 유지) |
 
 프로토타입과 달리 **서버가 가진 데이터는 화면에 복사해 두지 않는다.** 서버가 준 응답을 화면 상태로 들고 있다가, 변경 후에는 다시 받아 오거나 응답으로 갱신한다.
 
 ### 3.4 화면 보호의 한계
 
-미들웨어와 화면의 숨김 처리는 사용자 편의다. 권한은 모든 API에서 서버가 다시 확인한다(5.3).
+화면의 로그인 이동과 숨김 처리는 사용자 편의다. 권한은 모든 API에서 서버가 다시 확인한다(5.3).
 
 - 재설정(`/reset?token=`)·초대(`/invite/[token]`) 페이지는 `Referrer-Policy: no-referrer`를 지정해 주소의 토큰이 다른 사이트로 새지 않게 한다.
 - 저장·생성·삭제 버튼은 요청이 끝날 때까지 비활성으로 두어 중복 제출을 막는다(ui-spec 6장). 팀 이름은 중복이 허용되므로 서버가 중복을 걸러 주지 않는다.
@@ -161,7 +162,7 @@ backend/src/main/java/.../teamplan/
 ├─ repository/   DB 연동 전: ArrayList를 가진 @Repository 일반 클래스 / 연동 후: JpaRepository<Entity, Long> 인터페이스
 ├─ dto/          요청·응답 DTO (일반 class + Lombok)
 ├─ entity/       User, Team, Membership, Task, TaskAssignee, PasswordResetToken, AttemptLog, LoginLockout (JPA 연동 단계부터)
-├─ config/       Spring Security·CSRF 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
+├─ config/       Spring Security·JWT·CORS 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
 └─ exception/    ApiException, 오류 코드 enum, @RestControllerAdvice
 ```
 
@@ -215,7 +216,7 @@ backend/src/main/java/.../teamplan/
 | 상태 | 쓰임 |
 |---|---|
 | 400 | 입력 검증 실패 (필드별 오류 목록 포함) |
-| 401 | 로그인하지 않음, 세션 만료 |
+| 401 | 액세스 토큰이 없거나 만료·위조됨 |
 | 403 | 팀 멤버가 아님(내보내진 사용자 포함), 팀장 전용 동작 |
 | 404 | 없는 팀, 없는 업무(이미 삭제된 업무 포함, P7), 없는 초대 링크·코드 |
 | 409 | 중복 이메일, 팀 인원·팀 수 상한, 팀장은 내보낼 수 없음 등 규칙 충돌 |
@@ -228,23 +229,24 @@ backend/src/main/java/.../teamplan/
 
 ## 5. 인증과 권한
 
-### 5.1 방식 (확정: 세션 쿠키)
+### 5.1 방식 (확정: JWT Bearer)
 
-- 로그인하면 서버가 세션을 만들고 `HttpOnly` 쿠키로 내려준다. 자바스크립트가 쿠키를 읽을 수 없어 토큰 탈취에 강하다.
-- 이 서비스는 같은 도메인의 웹 하나뿐이고, 요구사항이 "로그인 30일 유지", "비밀번호 변경 시 다른 기기 로그아웃"(P3)이라 서버가 세션을 직접 지울 수 있는 세션 방식이 맞다. JWT는 이런 강제 로그아웃이 어렵다.
+- Spring Security의 **OAuth2 Resource Server**로 검증하고 `JwtEncoder`·`JwtDecoder`(HS256)로 발급·검증한다. 외부 OAuth 로그인과 별도 인증 서버는 두지 않는다.
+- 가입·로그인에 성공하면 액세스 토큰을 응답 본문으로 준다. 프론트는 `Authorization: Bearer` 헤더에 담아 보낸다. 쿠키와 서버 세션은 쓰지 않는다(Stateless).
+- 클레임은 `iss`, `sub`(회원 ID), `iat`, `exp`, `pwdAt`(발급 당시의 비밀번호 변경 시각, 바꾼 적이 없으면 0)이다. 권한·팀 정보는 넣지 않고 요청마다 서버가 확인한다(5.3).
+- 검증: 서명, issuer, 만료, 필수 클레임, `sub`의 회원 존재, `pwdAt`이 `users.password_changed_at`과 같은지. 하나라도 어긋나면 401이다. 회원이 삭제되거나 비밀번호가 바뀌면 이전 토큰은 401이 된다.
+- 유효 시간은 **발급 후 30일**(결정 18, P3). 사용해도 늘어나지 않고 갱신 토큰(refresh token)은 두지 않는다. 프론트는 토큰을 `localStorage`에 저장한다. 화면에 삽입된 스크립트가 읽을 수 있으므로 5.2의 주의를 지킨다.
+- 설정: `app.jwt.secret`(Base64, 32바이트 이상. 환경 변수 `JWT_SECRET`으로 덮어쓴다), `app.jwt.issuer`, `app.jwt.expires-in`. 저장소의 기본 키는 실습용이므로 배포할 때 반드시 바꾼다.
+- **한계**: 로그아웃은 화면이 토큰을 지우는 것이라 유출된 토큰은 만료까지 유효하다(비밀번호를 바꾸면 무효가 된다).
 - 비밀번호는 Spring Security의 `BCryptPasswordEncoder`로 해시한다. 직접 암호화 코드를 만들지 않는다.
-- 세션 저장소는 MySQL에 두는 **Spring Session JDBC**를 쓴다(확정). 서버를 다시 켜도 로그인이 유지되고, 사용자별 세션을 찾아 "다른 기기만 종료"할 수 있다. 별도 서버(Redis)는 필요 없다.
-- 쿠키 속성: `HttpOnly`, `SameSite=Lax`, 운영에서는 `Secure`, 유지 기간 30일(P3).
-- **30일은 마지막 사용 후 30일**(유휴 만료, 결정 18)이다. Spring Session의 최대 비활성 시간을 30일로 둔다.
-- **세션 삭제는 Service의 책임이다.** `SPRING_SESSION`은 `users`와 FK가 없어 DB가 지우지 않는다. 계정 삭제, 비밀번호 변경(현재 기기 제외)·재설정(전체) 때 principal(사용자 id)로 세션을 삭제한다. 세션이 남았더라도 요청마다 사용자가 존재하는지 확인해, 없으면 세션을 버리고 401로 응답한다.
 - **로그인 응답 시간을 맞춘다.** 가입하지 않은 이메일도 더미 BCrypt 해시와 비교해 응답 시간 차이로 계정 존재가 드러나지 않게 한다(P5). 재설정 요청도 메일 발송은 응답과 분리해 비동기로 보낸다.
 - 비밀번호는 8자 이상 UTF-8 72바이트 이하로 검증한다(P1, 결정 17). BCrypt가 72바이트 뒤를 무시하기 때문이다.
 
-### 5.2 CSRF
+### 5.2 CSRF와 CORS
 
-쿠키 인증은 다른 사이트가 요청을 위조할 수 있어 대비가 필요하다. 쿠키에 `SameSite=Lax`를 쓰고, 상태를 바꾸는 요청(POST·PATCH·DELETE)에는 Spring Security의 CSRF 토큰을 함께 보낸다(확정). 토큰을 읽어 요청 헤더에 붙이는 일은 프론트의 API 호출 래퍼(`lib/`) 한 곳에서 한다.
-
-**토큰을 처음 받는 방법**: 로그인·가입도 POST라 토큰이 필요하므로 로그인 전에 받아야 한다. 앱이 처음 열릴 때 호출하는 `GET /api/me`(로그인 안 했으면 401)의 응답이 `XSRF-TOKEN` 쿠키를 함께 내려주도록 설정한다(쿠키는 JavaScript가 읽을 수 있어야 하므로 `HttpOnly`가 아니다. 세션 쿠키와 다르다). 프론트 래퍼는 이 쿠키를 읽어 `X-XSRF-TOKEN` 헤더로 보낸다. 로그인으로 세션이 바뀐 뒤에는 다시 읽는다.
+- CSRF 보호는 끈다. 브라우저가 자동으로 붙이는 자격 증명(쿠키)이 없어 다른 사이트가 로그인 상태의 요청을 만들 수 없다. 쿠키 인증을 다시 도입하면 CSRF 보호도 다시 켠다.
+- 대신 화면에 삽입된 스크립트는 저장된 토큰을 읽을 수 있다. 입력값을 HTML로 직접 넣지 않고(React 기본 이스케이프), 외부 스크립트를 넣지 않는다.
+- CORS는 8.2를 따른다.
 
 ### 5.3 권한 확인을 한 곳에 모으기 (prd 7.3)
 
@@ -307,9 +309,9 @@ backend/src/main/java/.../teamplan/
 
 ```
 브라우저 → Next(/login) → POST /api/auth/login
-  → Spring: 시도 제한 확인 → 자격 검증 → 세션 생성 → Set-Cookie
-  ← 브라우저: 쿠키 저장 → /teams 이동
-/teams → GET /api/teams → Spring: 세션에서 사용자 확인 → 멤버십 조회 → 팀 목록 DTO
+  → Spring: 시도 제한 확인 → 자격 검증 → JWT 발급
+  ← 브라우저: 액세스 토큰 저장 → /teams 이동
+/teams → GET /api/teams → Spring: Bearer 토큰 검증, sub로 사용자 확인 → 멤버십 조회 → 팀 목록 DTO
 팀 선택 → GET /api/teams/1/tasks → requireMember → 업무 조회 → deadlineState·summary 계산 → 응답
 ```
 
@@ -351,7 +353,7 @@ backend/src/main/java/.../teamplan/
 
 - 순서는 erd 5.1과 같다. 팀장 멤버십은 먼저 팀장을 바꾼 뒤에만 지운다.
 - 마지막 한 명 여부는 팀 행을 잠근 뒤 세므로 화면이 본 상태와 서버 상태가 어긋나도 확인 없이 팀이 지워지지 않는다.
-- 계정 삭제는 소속 팀을 팀 id 오름차순으로 처리한 뒤(혼자 남은 팀이 있고 플래그가 없으면 아무것도 지우지 않고 거부), 시도 기록과 세션을 지우고 사용자 행을 삭제한다. 중간에 실패하면 전체를 되돌린다.
+- 계정 삭제는 소속 팀을 팀 id 오름차순으로 처리한 뒤(혼자 남은 팀이 있고 플래그가 없으면 아무것도 지우지 않고 거부), 시도 기록을 지우고 사용자 행을 삭제한다(남은 토큰은 회원이 없어 401). 중간에 실패하면 전체를 되돌린다.
 
 ### 7.5 동시 변경
 
@@ -380,13 +382,8 @@ backend/src/main/java/.../teamplan/
 |---|---|
 | API 주소 | 프론트의 환경 변수 `NEXT_PUBLIC_API_BASE_URL`로 관리한다. 로컬 값은 `http://localhost:8080`이고 `frontend/.env.local`에 둔다(`.env.example`을 복사). 값은 빌드·실행 시점에 화면 코드에 들어가므로 비밀 정보를 넣지 않는다. |
 | 허용 출처 | 백엔드 설정 `app.cors.allowed-origin`의 로컬 프론트 주소 `http://localhost:3000` 하나만 허용한다. `*`는 쓰지 않는다. `http://127.0.0.1:3000`으로 열면 차단된다. |
-| 허용 범위 | `/api/**`, 메서드 `GET`·`POST`·`PUT`·`PATCH`·`DELETE`, 헤더 `Content-Type`. 새 API가 다른 메서드나 헤더를 쓰면 그 작업에서 함께 넓힌다. |
-| 쿠키 | 인증 전이라 지금은 보내지도 허용하지도 않는다. |
-
-**인증 단계(M1-1)에서 함께 바꿀 것**
-- CORS에서 쿠키 포함(`allowCredentials`)을 허용하고, 프론트의 API 호출 래퍼는 `fetch`에 `credentials: "include"`를 쓴다.
-- `X-XSRF-TOKEN` 헤더를 허용 목록에 더한다.
-- `localhost:3000`과 `localhost:8080`은 출처는 다르지만 같은 사이트이므로 `SameSite=Lax` 쿠키를 쓸 수 있다. 실제 동작은 이 단계에서 확인한다.
+| 허용 범위 | `/api/**`, 메서드 `GET`·`POST`·`PUT`·`PATCH`·`DELETE`, 헤더 `Content-Type`·`Authorization`. 새 API가 다른 메서드나 헤더를 쓰면 그 작업에서 함께 넓힌다. |
+| 쿠키 | 보내지도 허용하지도 않는다(`allowCredentials` 사용 안 함). |
 
 ## 9. 개발 중 결정한 내용과 남은 결정
 
@@ -394,11 +391,11 @@ backend/src/main/java/.../teamplan/
 
 | # | 항목 | 결정 | 반영 위치 |
 |---|---|---|---|
-| 9-1 | 인증 방식 | 세션 쿠키 | 5.1 |
-| 9-2 | 세션 저장소 | MySQL (Spring Session JDBC) | 5.1 |
+| 9-1 | 인증 방식 | JWT Bearer(HS256), Stateless (2026-12-29 세션 쿠키에서 변경) | 5.1 |
+| 9-2 | 세션 저장소 | 두지 않는다 (Spring Session 사용 안 함) | 5.1 |
 | 9-3 | 로컬 연결 | 브라우저가 백엔드를 직접 호출, CORS는 로컬 프론트 주소만 허용 (프록시에서 변경) | 8.2 |
-| 9-4 | CSRF | Spring CSRF 토큰 사용 | 5.2 |
-| 9-5 | 쿠키 속성 | `HttpOnly`, `SameSite=Lax`, 운영 `Secure`, 30일 (P3에서 따라온 값) | 5.1 |
+| 9-4 | CSRF | 사용 안 함 (쿠키 인증이 없음) | 5.2 |
+| 9-5 | 토큰 유효 시간 | 발급 후 30일, 갱신 토큰 없음 (P3) | 5.1 |
 | 9-6 | 시도 제한(P9) 저장 | MySQL 테이블. 로그인은 `login_lockouts`(5번째 실패 시각부터 15분, 비밀번호 변경의 현재 비밀번호 오입력과 공유), 재설정·코드 입력은 `attempt_logs` | 4.3, erd.md |
 | 9-7 | 스키마 관리 | **DB 연동 단계(development-plan S3)부터 Flyway**, JPA는 `ddl-auto=validate` (erd.md 설계 후 변경) | (아래 참고) |
 | 9-8 | 없는 팀·비멤버 응답 | **없는 팀 404, 비멤버 403** | 4.5, 5.3 |
@@ -406,11 +403,13 @@ backend/src/main/java/.../teamplan/
 | 9-10 | MySQL 실행 | 로컬 설치 | 8.1 |
 | 9-13 | 상한 동시성 | **팀 행과 사용자 행을 모두 잠금** (사용자 → 팀 순서) | 4.3 |
 | 9-14 | 계정 삭제 시 비밀번호 재입력 | 없음 (확인 모달만). features, policies에도 반영함 | 6장 |
+| 9-15 | 비밀번호 변경·재설정 때 기존 토큰 무효화 | `users.password_changed_at`과 토큰의 `pwdAt`을 비교한다. 변경한 기기에는 새 토큰을 준다 | 5.1 |
+| 9-16 | 액세스 토큰 저장 위치 | `localStorage`. 새로고침·새 탭·재시작에도 유지 | 3.3 |
 
 - 9-7: 담당자 복합 FK, 상태 CHECK, 초대 토큰의 대소문자 구분 규칙은 JPA 자동 생성으로 만들어지지 않으므로(erd.md 8장), 처음부터 Flyway로 스키마를 만든다. JPA는 `ddl-auto=validate`로 Entity와 테이블이 일치하는지만 확인한다. 운영 DB에 자동 변경을 맡기지 않는다.
 - 9-8의 결과로 ui-spec 2.6의 접근 불가 안내를 "없는 팀"과 "멤버가 아님" 두 가지로 나누었다.
 
-### 9.2 남은 결정 (배포 시점)
+### 9.2 남은 결정
 
 | # | 항목 | 추천 | 필요한 시점 |
 |---|---|---|---|
@@ -423,7 +422,7 @@ prd 8장의 M1~M4를 **기능을 세로로 잘라** 진행한다. 한 단계가 
 
 | 단계 | 백엔드 | 프론트엔드 |
 |---|---|---|
-| M1 | **Flyway 초기 스키마(V1: 전체 테이블·제약, Spring Session 포함)**, User, Team, Membership, 인증·세션, 로그인 잠금, 초대, 팀 목록, 권한 확인(`TeamAccessService`), 비밀번호 재설정, 교차 팀 접근 테스트 | 인증 4화면, 초대 진입, 내 팀 목록과 모달, 레이아웃·로그인 보호 |
+| M1 | **Flyway 초기 스키마(V1: 전체 테이블·제약)**, User, Team, Membership, 인증(JWT), 로그인 잠금, 초대, 팀 목록, 권한 확인(`TeamAccessService`), 비밀번호 재설정, 교차 팀 접근 테스트 | 인증 4화면, 초대 진입, 내 팀 목록과 모달, 레이아웃·로그인 보호 |
 | M2 | Task, 담당자, 업무 CRUD, 상태 변경, 보드 조회 | 보드(3열, 드래그, 상태 메뉴), 업무 패널, 내 업무 필터 |
 | M3 | 지연·임박 판정, 요약·대시보드 집계, 초대 코드 재발급 | 배지, 요약 스트립 필터, 대시보드 탭 |
 | M4 | `removeMember()`(탈퇴·내보내기·계정 삭제), 팀장 위임, 팀 이름, 비밀번호 변경, 이름 수정 | 팀원 탭, 확인 모달, 계정 설정 |
@@ -439,10 +438,10 @@ prd 8장의 M1~M4를 **기능을 세로로 잘라** 진행한다. 한 단계가 
 
 | 제외 | 이유 |
 |---|---|
-| Redis, 메시지 큐, 별도 캐시 서버 | v1 규모에서 불필요. 세션·시도 제한은 MySQL로 해결 |
+| Redis, 메시지 큐, 별도 캐시 서버 | v1 규모에서 불필요. 시도 제한은 MySQL로 해결 |
 | WebSocket, SSE | 실시간 동기화 없음(features 결정) |
 | Next.js API Routes로 DB 접근, BFF 계층 | 규칙이 두 곳으로 나뉜다 |
-| 소셜 로그인, JWT, 별도 인증 서버 | 이메일·비밀번호만 쓰는 v1 범위를 벗어난다 |
+| 소셜 로그인, 외부 OAuth, 별도 인증 서버, 갱신 토큰 | 이메일·비밀번호만 쓰는 v1 범위를 벗어난다 |
 | UI 컴포넌트 라이브러리, 상태 관리 라이브러리 | 프로토타입 수준의 화면이라 필요 없음. 필요해질 때 검토 |
 | 보류 기능(v2) 관련 테이블·API | 댓글, 알림, 이력, 완료율, 이메일 변경 등은 만들지 않는다 |
 

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 /** 메모리 저장소를 쓰므로 테스트마다 컨텍스트를 새로 만들어 가상 데이터를 처음 상태로 돌린다. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(LoginAsDevUser.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TaskApiTest {
 
@@ -190,7 +192,7 @@ class TaskApiTest {
         mockMvc.perform(options("/api/teams/1/tasks")
                         .header("Origin", FRONT)
                         .header("Access-Control-Request-Method", "PATCH")
-                        .header("Access-Control-Request-Headers", "Content-Type"))
+                        .header("Access-Control-Request-Headers", "Content-Type, Authorization"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", FRONT));
 

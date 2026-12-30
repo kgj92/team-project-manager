@@ -25,7 +25,7 @@
 5. **결정이 안 된 것은 만들지 않는다.** [결정 필요] 항목은 2장의 결정이 나온 뒤 구현한다. 그 전에는 그 부분을 비워 두거나 다른 작업을 먼저 한다.
 6. **보류 기능(v2)은 만들지 않는다.** 댓글, 알림, 이력, 팀원별 완료율, 이메일 변경, 팀 직접 삭제, 여러 팀 통합 "내 업무".
 7. **문서와 다르게 구현해야 하면** 코드를 먼저 바꾸지 말고 관련 문서를 고칠지 묻는다.
-8. **저장 단계.** 기본은 S3에서 DB를 연동한 뒤 기능을 만든다(erd의 제약을 처음부터 쓰기 위해). DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업을 고르면 그 작업에서만 `ArrayList` 저장소(`@Repository` 일반 클래스)를 쓰고, DB 연동 단계에서 `JpaRepository`로 바꾼다. 기술은 필요한 시점에 추가한다(S3: JPA·MySQL·Flyway, M1-1: Security·Session JDBC).
+8. **저장 단계.** 기본은 S3에서 DB를 연동한 뒤 기능을 만든다(erd의 제약을 처음부터 쓰기 위해). DB 연동 전에 API와 화면 흐름만 먼저 확인하는 작업을 고르면 그 작업에서만 `ArrayList` 저장소(`@Repository` 일반 클래스)를 쓰고, DB 연동 단계에서 `JpaRepository`로 바꾼다. 기술은 필요한 시점에 추가한다(S3: JPA·MySQL·Flyway, M1-1: Security·Resource Server).
 9. **구현 규칙은 `CLAUDE.md`의 개발 업무 규칙을 따른다.** 계층별 패키지, 일반 클래스 Service(인터페이스·`Impl` 없음), Lombok DTO, Service에서 직접 변환, 생성자 주입 등. 이 문서와 다르면 그 규칙이 우선한다.
 
 ---
@@ -37,7 +37,7 @@
 | ID | 결정할 내용 | 근거 | 막히는 작업 |
 |---|---|---|---|
 | G1 | **글자 수 기준**: 코드포인트 기준인지, 화면 글자(결합 이모지 1자) 기준인지. 화면 글자 기준이면 `VARCHAR` 길이를 늘려야 한다 | policies P2, erd 4.1·4.3·4.5 | S3 (Flyway V1) |
-| G2 | **세션 쿠키 방식**: "마지막 사용 후 30일"을 지키는 방법(브라우저 세션 쿠키로 둘지, 요청마다 쿠키 만료를 다시 쓸지). 프로젝트 생성 후 Spring Session 버전의 실제 동작도 확인 | policies 결정 18, architecture 5.1 | M1-2 |
+| G2 | **[결정됨] 인증 방식**: JWT Bearer(HS256). 액세스 토큰은 발급 후 30일 유효하고 늘어나지 않는다. 쿠키·세션·CSRF는 쓰지 않는다 | policies 결정 18, architecture 5.1 | - |
 | G3 | **api-spec 6.2의 (제안) 10건 승인**: A12 신규 API, `createdBy.name=null` 표시, 목록에 설명 제외, `retryAfterSeconds`, 코드 정규화, 정렬 등 | api-spec 6.2 | M1 API 전체 |
 | G4 | **초대 맥락 처리**: 가입 도중 링크가 무효가 되어 A16이 404일 때의 화면, 새로 고침 후 배너의 팀 이름 출처(A15 재호출 또는 sessionStorage에 이름도 저장) | ui-spec 2.1, architecture 3.3·7.2, api-spec 7장 | M1-9 |
 | G5 | **[결정됨] 업무 패널 저장 방식**: 패널의 상태는 고르는 즉시 A27로 저장하고, [저장](A26)은 상태를 뺀 항목만 저장한다. API는 바꾸지 않는다 | ui-spec 2.8, api-spec A26·A27 | M2-2, M2-6 |
@@ -46,6 +46,8 @@
 | G8 | **[결정됨] 진행률 퍼센트 반올림**: 소수 첫째 자리에서 반올림해 정수로 표시한다(2/3건 → 67%). 화면이 계산한다 | api-spec 6.1 | M3-4 |
 | G9 | **팀 삭제 확인 순서**: 화면이 먼저 경고할지(ui-spec·프로토타입), 409를 받은 뒤 경고할지(api-spec). 계정 삭제의 `teamsToDelete` 경고 화면 포함 | ui-spec 2.10·2.11, api-spec A9·A22 | M4-3, M4-6, M4-8 |
 | G10 | **계정 삭제의 잠금 순서**: 사용자 행을 먼저 잠근 뒤 팀 id 오름차순으로 잠그도록 문서를 고칠지 | architecture 4.3, erd 4.3 | M4-6 |
+| G11 | **[결정됨] 비밀번호 변경·재설정 때 기존 토큰 무효화**: `users.password_changed_at`과 토큰의 `pwdAt` 비교 | policies P3, architecture 9-15 | - |
+| G12 | **[결정됨] 액세스 토큰 저장 위치**: `localStorage`. 30일 동안 로그인이 유지된다 | policies P3, architecture 9-16 | - |
 
 배포 전에 정할 것(개발을 막지 않음): 약관·처리방침 문구, 문의 창구, 운영 메일 수단(architecture 9-11), 운영 도메인(9-12), 가입 횟수 제한 재검토(policies 결정 22).
 
@@ -75,20 +77,19 @@ team-project-manager/
 │       │   │   ├─ repository/    DB 연동 전: ArrayList 일반 클래스 / 연동 후: JpaRepository 인터페이스
 │       │   │   ├─ dto/           요청·응답 DTO (일반 class + Lombok)
 │       │   │   ├─ entity/        User, Team, Membership, Task, TaskAssignee ... (JPA 연동 단계부터)
-│       │   │   ├─ config/        Security·CSRF 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
+│       │   │   ├─ config/        Security·JWT·CORS 설정, 정책 값 설정, Clock(KST), 메일 발송(MailService)
 │       │   │   └─ exception/     ApiException, 오류 코드 enum, @RestControllerAdvice
 │       │   └─ resources/
 │       │       ├─ application.yml
 │       │       ├─ application-local.yml.example   접속 정보 예시 (실제 파일은 저장소에 올리지 않음)
 │       │       └─ db/migration/
-│       │           └─ V1__init.sql                 전체 테이블·제약 + Spring Session 스키마
+│       │           └─ V1__init.sql                 전체 테이블·제약
 │       └─ test/
 │           └─ java/<패키지 루트>/teamplan/         기능별 MockMvc 테스트, 교차 팀 접근 테스트
 └─ frontend/                      Next.js 16 · App Router · JavaScript · npm
     ├─ package.json
     ├─ next.config.mjs            (API는 프록시 없이 직접 호출)
     ├─ .env.example               NEXT_PUBLIC_API_BASE_URL (.env.local로 복사해 사용)
-    ├─ middleware.js              로그인 필요 경로에서 세션 쿠키 유무만 확인
     └─ src/
         ├─ app/                   라우트(page, layout)만. 로직은 얇게
         │   ├─ login/  signup/  forgot/  reset/
@@ -99,7 +100,7 @@ team-project-manager/
         ├─ features/              auth, teams, tasks, dashboard, members, account
         │   └─ (각각) components/ hooks/ api.js
         ├─ components/            Button, Modal, ConfirmModal, SidePanel, Badge, Avatar, Toast, EmptyState
-        ├─ lib/                   api 클라이언트(fetch 래퍼: CSRF·401·오류 형식), 날짜 표시(KST), 정책 상수
+        ├─ lib/                   api 클라이언트(fetch 래퍼: Bearer 헤더·401·오류 형식), 날짜 표시(KST), 정책 상수
         └─ styles/                globals.css (prototype/styles.css의 색·간격 변수에서 출발)
 ```
 
@@ -118,7 +119,7 @@ G1 ─┐
                     └─ S6 프론트 골격·API 연결 ─ S7 프론트 공통(api 래퍼·UI 컴포넌트)
                                    │
 G2,G3 ─────────────────────────────┤
-M1  M1-1 Security·CSRF·me ─ M1-2 가입·로그인·로그아웃(+잠금) ─ M1-3 재설정
+M1  M1-1 Security·JWT·me ─ M1-2 가입·로그인·로그아웃(+잠금) ─ M1-3 재설정
     M1-4 TeamAccessService ─ M1-5 팀 생성·목록·정보 ─ M1-6 초대(링크·코드·보기)
     M1-7 인증 화면 ─ M1-8 내 팀 목록·팀 공간 틀 ─ M1-9 초대 진입 흐름 (G4)
     M1-10 교차 팀 접근 테스트 (M1-4 이후 계속 확장)
@@ -167,14 +168,14 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: `docs/`, `prototype/`의 파일이 바뀌지 않았다(`git status`로 확인). `.gitignore`에 `application-local.yml`, `node_modules`, `build`, `.next`가 있다.
 
 #### S2. 백엔드 골격
-- **범위**: Spring Boot 프로젝트 생성(Gradle Groovy, Java 21, Spring Boot 4.1.x 안정 버전). 처음 의존성은 Web, Validation, Lombok, 테스트만 둔다. Data JPA·MySQL 드라이버·Flyway는 S3(DB 연동 단계)에서, Security·Session JDBC는 M1-1에서 추가한다. `application.yml`에 JVM 시간대 KST 등 공통 설정, `application-local.yml.example`(DB 접속 정보 예시). 패키지 루트 결정, 계층 패키지(`controller`, `service`, `repository`, `dto`, `entity`, `config`, `exception`) 생성.
+- **범위**: Spring Boot 프로젝트 생성(Gradle Groovy, Java 21, Spring Boot 4.1.x 안정 버전). 처음 의존성은 Web, Validation, Lombok, 테스트만 둔다. Data JPA·MySQL 드라이버·Flyway는 S3(DB 연동 단계)에서, Security·Resource Server는 M1-1에서 추가한다. `application.yml`에 JVM 시간대 KST 등 공통 설정, `application-local.yml.example`(DB 접속 정보 예시). 패키지 루트 결정, 계층 패키지(`controller`, `service`, `repository`, `dto`, `entity`, `config`, `exception`) 생성.
 - **참고**: architecture 1.1, 4.1, 4.2, 8.1
 - **코드 영역**: `backend/`
 - **선행**: S1
 - **확인**: 앱이 8080에서 오류 없이 뜬다. (이 단계에는 DB 연결이 없다.)
 
 #### S3. DB 연동과 Flyway 초기 스키마 (V1)
-- **범위**: DB 연동 단계의 시작이다. Data JPA, MySQL 드라이버, Flyway 의존성과 DB 설정(`ddl-auto=validate`, `hibernate.jdbc.time_zone=UTC`, `utf8mb4`, MySQL strict 모드)을 추가한다. `V1__init.sql`에 8개 테이블 전부와 PK·FK(ON DELETE 동작)·UNIQUE·INDEX·CHECK, 담당자 복합 FK 2개와 그 대상 UK, `users.email`·`teams.invite_token`의 `utf8mb4_bin`, Spring Session 표준 스키마(사용하는 버전 jar의 `schema-mysql.sql`과 대조). M2 이후 테이블도 V1에 함께 넣는다(architecture 10장).
+- **범위**: DB 연동 단계의 시작이다. Data JPA, MySQL 드라이버, Flyway 의존성과 DB 설정(`ddl-auto=validate`, `hibernate.jdbc.time_zone=UTC`, `utf8mb4`, MySQL strict 모드)을 추가한다. `V1__init.sql`에 8개 테이블 전부와 PK·FK(ON DELETE 동작)·UNIQUE·INDEX·CHECK, 담당자 복합 FK 2개와 그 대상 UK, `users.email`·`teams.invite_token`의 `utf8mb4_bin`. M2 이후 테이블도 V1에 함께 넣는다(architecture 10장).
 - **참고**: erd 3~4장, 8장 1번
 - **코드 영역**: `backend/src/main/resources/db/migration/`
 - **선행**: S2, **G1**(컬럼 길이)
@@ -188,7 +189,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: 테스트용 컨트롤러 또는 단위 테스트로 400(필드 오류 목록 포함)·404·409·429 응답 모양이 api-spec 1.1과 같다. 이모지 등 경계 문자열의 길이 검사 단위 테스트.
 
 #### S5. 백엔드 테스트 기반
-- **범위**: 로컬 MySQL의 테스트 전용 스키마 설정, 테스트마다 데이터 초기화 방법, 사용자·팀·멤버를 만드는 테스트 도우미, 로그인된 MockMvc 요청을 만드는 도우미(세션·CSRF 포함), `Clock` 고정.
+- **범위**: 로컬 MySQL의 테스트 전용 스키마 설정, 테스트마다 데이터 초기화 방법, 사용자·팀·멤버를 만드는 테스트 도우미, 로그인된 MockMvc 요청을 만드는 도우미(Bearer 토큰 포함), `Clock` 고정.
 - **참고**: architecture 10.1
 - **코드 영역**: `backend/src/test/`
 - **선행**: S3, S4
@@ -202,11 +203,11 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: `localhost:3000`의 각 경로가 빈 페이지를 보여준다. 백엔드를 켠 상태에서 `localhost:3000`의 화면이 `localhost:8080`의 API를 호출하면 CORS 오류 없이 응답을 받고, 다른 출처의 요청은 403이다.
 
 #### S7. 프론트 공통
-- **범위**: api 클라이언트(`lib/`): JSON 요청, `XSRF-TOKEN` 쿠키를 읽어 `X-XSRF-TOKEN` 헤더로 보냄, 오류 응답을 공통 형태로 변환, 401이면 로그인으로. 정책 상수(길이·형식, 편의 검증용). KST 날짜 표시 함수. 공통 컴포넌트: Button(요청 중 비활성), Modal, ConfirmModal, SidePanel, Badge, Avatar(이름 첫 글자 색 원, 미배정 점선), Toast, EmptyState. `me` 공유 상태(Context)와 앱 시작 시 A6 호출. `middleware.js`(로그인 필요 경로에서 쿠키 유무만 확인).
-- **참고**: architecture 3.2~3.4, 5.2, ui-spec 5장·6장, `prototype/index.html`의 마크업과 클래스
-- **코드 영역**: `frontend/src/lib/`, `components/`, `middleware.js`
+- **범위**: api 클라이언트(`lib/`): JSON 요청, 저장한 액세스 토큰을 `Authorization: Bearer` 헤더로 보냄(가입·로그인 제외), 오류 응답을 공통 형태로 변환, 401이면 토큰을 지우고 로그인으로. 정책 상수(길이·형식, 편의 검증용). KST 날짜 표시 함수. 공통 컴포넌트: Button(요청 중 비활성), Modal, ConfirmModal, SidePanel, Badge, Avatar(이름 첫 글자 색 원, 미배정 점선), Toast, EmptyState. `me` 공유 상태(Context)와 앱 시작 시 A6 호출. 로그인 필요 화면은 저장한 토큰이 없으면 `/login`으로 보낸다.
+- **참고**: architecture 3.2~3.4, 5.1, ui-spec 5장·6장, `prototype/index.html`의 마크업과 클래스
+- **코드 영역**: `frontend/src/lib/`, `components/`
 - **선행**: S6
-- **확인**: 컴포넌트를 모아 보는 임시 페이지에서 모양이 프로토타입과 같은 계열이다(배지에 글자 병기, 포인트 색 하나). 쿠키 없이 `/teams`에 가면 `/login`으로 간다.
+- **확인**: 컴포넌트를 모아 보는 임시 페이지에서 모양이 프로토타입과 같은 계열이다(배지에 글자 병기, 포인트 색 하나). 토큰 없이 `/teams`에 가면 `/login`으로 간다.
 
 ---
 
@@ -214,26 +215,26 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 
 **단계 목표**: 가입 → 팀 생성 → 초대 링크로 다른 사람 참여 → 내 팀 목록에서 팀 선택까지 브라우저에서 된다.
 
-#### M1-1. Security 설정, CSRF, 내 정보
-- **범위**: Spring Security·Session JDBC 의존성을 추가하고, Spring Security(세션 방식, 인증 필요 경로, 401 응답을 api-spec 형식으로), CSRF 토큰 쿠키(`XSRF-TOKEN`, JavaScript가 읽을 수 있음)와 헤더 검증, 403 `CSRF_INVALID`. `GET /api/me`(A6)가 로그인 전에도 `XSRF-TOKEN` 쿠키를 내려주게 한다. User Entity·Repository. 세션의 사용자가 DB에 없으면 세션을 버리고 401.
-- **참고**: architecture 5.1, 5.2, api-spec 1장(CSRF·인증), A6
+#### M1-1. Security 설정, JWT, 내 정보
+- **범위**: Spring Security·OAuth2 Resource Server 의존성을 추가한다. Stateless 설정, 인증이 필요 없는 API만 허용, CSRF 끔, CORS(`Content-Type`·`Authorization`), 401 응답을 api-spec 형식으로. HS256 `JwtEncoder`·`JwtDecoder`와 issuer·만료·필수 클레임·회원 존재 검증. `GET /api/me`(A6). User Entity·Repository.
+- **참고**: architecture 5.1, 5.2, 8.2, api-spec 1장(인증), A6
 - **코드 영역**: 백엔드 `config/`(보안 설정), [User]
-- **선행**: S4, S5, G2
-- **확인**: 테스트 — 로그인 전 A6는 401이고 `XSRF-TOKEN` 쿠키가 설정된다. CSRF 헤더 없는 POST는 403 `CSRF_INVALID`. 존재하지 않는 사용자의 세션은 401. (Spring Security 버전에 따라 CSRF 토큰이 지연 생성되거나 마스킹되므로 SPA용 설정을 확인한다.)
+- **선행**: S4, S5
+- **확인**: 테스트 — 토큰 없이 A6는 401. 다른 키로 서명, 만료, 다른 issuer, `exp`·`sub` 없음, 없는 회원의 토큰은 모두 401. 허용하지 않은 출처의 요청은 403.
 
 #### M1-2. 가입·로그인·로그아웃과 로그인 잠금
-- **범위**: A1(가입, 동의 시각 저장, 이메일 소문자, 성공 시 로그인 상태), A2(로그인, 세션 ID 재발급, `login_lockouts` 잠금: 5번째 실패부터 15분, 행 잠금으로 병렬 요청 방지, 가입하지 않은 이메일도 더미 해시 비교), A3(로그아웃, 세션 없어도 204). 세션 유휴 30일(G2 결과대로 쿠키 설정). 가입 성공 시에도 세션 ID를 새로 만든다(세션 고정 방지).
+- **범위**: A1(가입, 동의 시각 저장, 이메일 소문자, 성공 시 로그인 상태), A2(로그인, `login_lockouts` 잠금: 5번째 실패부터 15분, 행 잠금으로 병렬 요청 방지, 가입하지 않은 이메일도 더미 해시 비교), A1·A2 성공 응답에 30일짜리 액세스 토큰. A3 로그아웃은 화면에서 토큰을 지운다(서버 API 없음).
 - **참고**: features F1-1~F1-3, policies P1·P3·P5·P9, erd 4.1·4.8, api-spec A1~A3, architecture 5.1
 - **코드 영역**: 백엔드 [Auth], [User], 시도 제한(`service/`)
 - **선행**: M1-1
-- **확인**: 테스트 — 가입 성공 201과 쿠키, 동의 없음 400, 같은 이메일(대소문자 달라도) 409 `EMAIL_TAKEN`, 비밀번호 7자·73바이트 400. 로그인 틀림 401(가입 안 한 이메일도 같은 응답), 5번 틀린 뒤 맞는 비밀번호도 429와 `retryAfterSeconds`, `Clock`을 15분 넘기면 다시 로그인 가능, 4번 틀리고 15분 지나면 횟수 초기화. 로그아웃 후 A6 401.
+- **확인**: 테스트 — 가입 성공 201과 액세스 토큰, 동의 없음 400, 같은 이메일(대소문자 달라도) 409 `EMAIL_TAKEN`, 비밀번호 7자·73바이트 400. 로그인 틀림 401(가입 안 한 이메일도 같은 응답), 5번 틀린 뒤 맞는 비밀번호도 429와 `retryAfterSeconds`, `Clock`을 15분 넘기면 다시 로그인 가능, 4번 틀리고 15분 지나면 횟수 초기화. 손으로 — 로그아웃하면 토큰이 지워지고 `/login`으로 간다.
 
 #### M1-3. 비밀번호 재설정
-- **범위**: A4(항상 같은 200, `attempt_logs` 1시간 3회, 가입된 이메일이면 토큰 해시 저장 후 메일 비동기 발송, 로컬은 링크를 로그에 출력), A5(토큰 검증·1회용·1시간, 비밀번호 변경, 다른 미사용 토큰 사용 처리, 그 사용자 세션 전부 삭제). 오래된 시도 기록은 셀 때 함께 삭제.
+- **범위**: A4(항상 같은 200, `attempt_logs` 1시간 3회, 가입된 이메일이면 토큰 해시 저장 후 메일 비동기 발송, 로컬은 링크를 로그에 출력), A5(토큰 검증·1회용·1시간, 비밀번호 변경, 다른 미사용 토큰 사용 처리, 그 사용자의 기존 액세스 토큰 무효화(G11 결과대로)). 오래된 시도 기록은 셀 때 함께 삭제.
 - **참고**: features F1-4, F1-5, erd 4.2, 4.7, api-spec A4, A5, architecture 8.1(메일 로그)
 - **코드 영역**: 백엔드 [Auth], `config/`(MailService), 시도 제한(`service/`)
 - **선행**: M1-2
-- **확인**: 테스트 — 가입/미가입 이메일 응답이 같다, 4번째 요청 429, 토큰으로 변경 후 새 비밀번호로 로그인, 같은 토큰 재사용 400 `RESET_TOKEN_INVALID`, 1시간 지난 토큰 400, 재설정 후 기존 세션으로 A6 401. 손으로 — 서버 로그에 찍힌 링크로 재설정된다.
+- **확인**: 테스트 — 가입/미가입 이메일 응답이 같다, 4번째 요청 429, 토큰으로 변경 후 새 비밀번호로 로그인, 같은 토큰 재사용 400 `RESET_TOKEN_INVALID`, 1시간 지난 토큰 400, 재설정 후 기존 액세스 토큰으로 A6 401. 손으로 — 서버 로그에 찍힌 링크로 재설정된다.
 
 #### M1-4. 팀 접근 확인 (TeamAccessService)
 - **범위**: `requireMember`(없는 팀 404 `TEAM_NOT_FOUND`, 비멤버 403 `NOT_A_MEMBER`), `requireLeader`(멤버 확인 후 팀장 아니면 403 `LEADER_ONLY`). Team·Membership Entity·Repository. 오류 본문에 팀 정보를 담지 않는다.
@@ -435,18 +436,18 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 - **확인**: 테스트 — 팀장 200, 팀원 403, 공백만 400, 다른 팀원의 A10에 새 이름.
 
 #### M4-6. 계정 삭제 API
-- **범위**: A9(비밀번호 재입력 없음, `confirmTeamDeletion`, 409에 `teamsToDelete`, 잠금 순서는 G10 결과대로, 소속 팀을 팀 id 오름차순으로 `removeMember`, 그 이메일의 `login_lockouts`·`attempt_logs`와 사용자 id의 코드 실패 기록 삭제, 세션을 principal로 삭제, 마지막에 `users` 삭제, 한 트랜잭션).
+- **범위**: A9(비밀번호 재입력 없음, `confirmTeamDeletion`, 409에 `teamsToDelete`, 잠금 순서는 G10 결과대로, 소속 팀을 팀 id 오름차순으로 `removeMember`, 그 이메일의 `login_lockouts`·`attempt_logs`와 사용자 id의 코드 실패 기록 삭제, 마지막에 `users` 삭제, 한 트랜잭션).
 - **참고**: features F1-8, policies 4.6, erd 5.1, api-spec A9, architecture 7.4
 - **코드 영역**: 백엔드 [User], [Team]
 - **선행**: M4-1, **G9**, **G10**
-- **확인**: 테스트 — 삭제 후 같은 정보로 로그인 401, 다른 기기 세션도 401, 팀장이던 팀은 자동 위임, 혼자인 팀이 있으면 플래그 없이 409·아무것도 안 지워짐, 만든 업무는 남고 `createdBy`가 `{null, null}`, 시도 기록 행이 남지 않는다.
+- **확인**: 테스트 — 삭제 후 같은 정보로 로그인 401, 다른 기기의 토큰도 401, 팀장이던 팀은 자동 위임, 혼자인 팀이 있으면 플래그 없이 409·아무것도 안 지워짐, 만든 업무는 남고 `createdBy`가 `{null, null}`, 시도 기록 행이 남지 않는다.
 
 #### M4-7. 이름 수정·비밀번호 변경 API
-- **범위**: A7(1~20자, 모든 팀에 반영), A8(현재 비밀번호 확인, `login_lockouts` 공유로 5회 오입력 15분, 성공 시 그 행 삭제, 현재 세션 빼고 다른 세션 삭제).
+- **범위**: A7(1~20자, 모든 팀에 반영), A8(현재 비밀번호 확인, `login_lockouts` 공유로 5회 오입력 15분, 성공 시 그 행 삭제, 현재 기기를 뺀 다른 기기 로그아웃, G11 결과대로).
 - **참고**: features F1-6, F1-7, policies 결정 21, P3, erd 4.8, api-spec A7, A8
 - **코드 영역**: 백엔드 [User]
 - **선행**: M1-2
-- **확인**: 테스트 — 이름 변경 후 다른 팀원의 A19·A24에 새 이름, 비밀번호 변경 후 새 비밀번호로 로그인·옛 비밀번호 401, 현재 세션 유지·다른 세션 401, 현재 비밀번호 5회 틀리면 A8 429이고 A2도 429.
+- **확인**: 테스트 — 이름 변경 후 다른 팀원의 A19·A24에 새 이름, 비밀번호 변경 후 새 비밀번호로 로그인·옛 비밀번호 401, 현재 기기 유지·다른 기기의 토큰 401, 현재 비밀번호 5회 틀리면 A8 429이고 A2도 429.
 
 #### M4-8. 팀원 탭 화면
 - **범위**: 모두 — 팀원 목록(이름, 팀장/팀원 배지, 참여일, "(나)"), 초대 링크·코드 복사, 팀 이름, [팀 탈퇴](확인 모달, 팀장·마지막 한 명 안내는 G9 결과대로, 완료 후 내 팀 목록). 팀장만 — 각 팀원 옆 [팀장 위임][내보내기](확인 모달), 내보낸 뒤 재발급 안내, [초대 코드 재발급](확인 모달, A18), 팀 이름 [수정](모달). 다른 팀원이 없으면 위임 버튼을 숨긴다. 팀장 전용 버튼은 팀원 화면에서 숨긴다.
@@ -489,7 +490,7 @@ Q   Q-1 완료 기준 점검(prd 9장) ─ Q-2 문서 정리
 | M1 | 가입·로그인·재설정, 팀 생성, 링크·코드 참여, 팀 선택 | 인증·잠금·초대·상한, 교차 팀 접근 |
 | M2 | 업무 등록·수정·삭제, 담당자 여러 명, 보드 드래그·메뉴, 내 업무 필터 | 업무 CRUD·검증·삭제된 업무 404 |
 | M3 | 배지, 요약 스트립 필터, 대시보드, (재발급 API) | KST 경계, 집계 값, 재발급 무효화 |
-| M4 | 팀원 탭 관리, 탈퇴·위임·팀 삭제, 계정 설정·삭제 | 떠나는 사람 규칙, 동시성, 세션 삭제 |
+| M4 | 팀원 탭 관리, 탈퇴·위임·팀 삭제, 계정 설정·삭제 | 떠나는 사람 규칙, 동시성, 토큰 무효화 |
 | Q | prd 9장 완료 기준 전부 | 전체 통과 |
 
 ---

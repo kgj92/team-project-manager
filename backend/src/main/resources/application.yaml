@@ -23,3 +23,8 @@ server:
 app:
   cors:
     allowed-origin: http://localhost:3000   # 로컬 프론트엔드 주소
+  jwt:
+    # 실습용 HS256 서명 키(Base64). 운영에서는 저장소에 두지 말고 환경 변수 JWT_SECRET으로 덮어쓴다.
+    secret: ${JWT_SECRET:GuQVwtbqJUqCvURAITrxfPFPN1hTdSnWigNYGsdGt0Ao6Ak+kgxvJjdjIi+0epRL}
+    issuer: teamplan
+    expires-in: 30d   # policies P3 (로그인 30일)

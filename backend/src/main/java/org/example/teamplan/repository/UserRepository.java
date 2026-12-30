@@ -1,34 +1,21 @@
 package org.example.teamplan.repository;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.example.teamplan.entity.User;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-/** 임시 저장소: 서버 메모리의 ArrayList에 가상 회원을 둔다. DB 연동 단계에서 JpaRepository로 바꾼다. */
-@Repository
-public class UserRepository {
+import jakarta.persistence.LockModeType;
 
-    private final List<User> users = new ArrayList<>();
+public interface UserRepository extends JpaRepository<User, Long> {
 
-    public UserRepository() {
-        // 1번이 서버가 정한 개발용 사용자(TaskController.DEV_USER_ID)다.
-        users.add(new User(1L, "김지우", "jiwoo@example.com"));
-        users.add(new User(2L, "이서연", "seoyeon@example.com"));
-        users.add(new User(3L, "박민준", "minjun@example.com"));
-        users.add(new User(4L, "최하늘", "haneul@example.com"));
-        users.add(new User(5L, "정다은", "daeun@example.com"));
-        users.add(new User(6L, "한도윤", "doyun@example.com"));
-    }
+    User findByEmail(String email);
 
-    /** 회원이 없으면 null을 반환한다. */
-    public User findById(Long userId) {
-        for (User user : users) {
-            if (user.getId().equals(userId)) {
-                return user;
-            }
-        }
-        return null;
-    }
+    boolean existsByEmail(String email);
+
+    /** 팀 수 상한을 확인하는 동안 같은 회원의 다른 생성·참여를 기다리게 한다. 팀보다 먼저 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    User findForUpdateById(@Param("id") Long id);
 }

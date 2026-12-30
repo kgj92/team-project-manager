@@ -60,6 +60,7 @@ erDiagram
         VARCHAR(20) name
         VARCHAR(255) email UK "소문자로 저장"
         VARCHAR(100) password_hash
+        DATETIME(6) password_changed_at "NULL, 비밀번호를 바꾼 시각"
         DATETIME(6) terms_accepted_at
         DATETIME(6) privacy_accepted_at
         DATETIME(6) created_at
@@ -214,6 +215,7 @@ erDiagram
 | name | VARCHAR(20) | O | 없음 | 이름(닉네임), 1~20자 [P2] |
 | email | VARCHAR(255) | O | 없음 | 앞뒤 공백을 지우고 소문자(`Locale.ROOT`)로 바꿔 저장. 정렬 규칙은 `utf8mb4_bin`(기본 규칙은 악센트·대소문자를 같게 봐서 다른 이메일이 중복으로 처리될 수 있다) |
 | password_hash | VARCHAR(100) | O | 없음 | BCrypt 해시(약 60자, 여유를 둠) |
+| password_changed_at | DATETIME(6) | X | NULL | 마지막으로 비밀번호를 바꾼 시각. 토큰의 `pwdAt`이 이 값과 다르면 거부한다 |
 | terms_accepted_at | DATETIME(6) | O | 없음 | 이용약관 동의 시각 |
 | privacy_accepted_at | DATETIME(6) | O | 없음 | 개인정보 수집·이용 동의 시각 |
 | created_at | DATETIME(6) | O | 없음 | 가입 시각 |

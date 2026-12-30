@@ -55,6 +55,15 @@ public class TaskAssigneeRepository {
         }
     }
 
+    /** 계정을 삭제한 사람을 모든 담당자에서 뺀다. */
+    public void deleteByUserId(Long userId) {
+        for (int i = taskAssignees.size() - 1; i >= 0; i--) {
+            if (taskAssignees.get(i).getUserId().equals(userId)) {
+                taskAssignees.remove(i);
+            }
+        }
+    }
+
     /** 팀의 모든 업무의 담당자 연결. 없으면 빈 목록을 반환한다. */
     public List<TaskAssignee> findByTeamId(Long teamId) {
         List<TaskAssignee> result = new ArrayList<>();

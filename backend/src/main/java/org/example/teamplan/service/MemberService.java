@@ -28,7 +28,7 @@ public class MemberService {
 
     /** 팀원 목록 (api-spec A19). 참여 시각 빠른 순, 같으면 소속 id 순. */
     public MemberListResponse getMemberList(Long teamId, Long userId) {
-        Team team = teamRepository.findById(teamId);
+        Team team = teamRepository.findById(teamId).orElse(null);
         if (team == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
         }
@@ -47,7 +47,7 @@ public class MemberService {
 
         List<MemberResponse> members = new ArrayList<>();
         for (Membership membership : memberships) {
-            User user = userRepository.findById(membership.getUserId());
+            User user = userRepository.findById(membership.getUserId()).orElse(null);
             if (user == null) {
                 continue;
             }

@@ -16,4 +16,5 @@ public class ErrorResponse {
     private String code;
     private String message;
     private List<FieldErrorResponse> fieldErrors;
+    private Long retryAfterSeconds;   // 429에서만
 }
