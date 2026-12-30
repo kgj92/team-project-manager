@@ -16,6 +16,14 @@ export function login(form) {
   return post("/api/auth/login", form);
 }
 
+export function requestPasswordReset(email) {
+  return post("/api/auth/password-reset/request", { email });
+}
+
+export function confirmPasswordReset(token, newPassword) {
+  return post("/api/auth/password-reset/confirm", { token, newPassword });
+}
+
 export function fetchMe() {
   return request("/api/me");
 }

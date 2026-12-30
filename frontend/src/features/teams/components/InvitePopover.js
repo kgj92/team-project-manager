@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { fetchInvite } from "../api";
 
-export default function InvitePopover({ teamId }) {
+// 상단 [초대] 팝오버와 팀원 탭의 상자에서 함께 쓴다.
+export default function InvitePopover({ teamId, className = "menu popover" }) {
   const [invite, setInvite] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
@@ -26,7 +27,7 @@ export default function InvitePopover({ teamId }) {
   const link = invite && `${window.location.origin}/invite/${invite.inviteToken}`;
 
   return (
-    <div className="menu popover">
+    <div className={className}>
       <p style={{ fontWeight: 700, marginBottom: 8 }}>초대 링크·코드</p>
       {error && (
         <p className="error" role="alert">

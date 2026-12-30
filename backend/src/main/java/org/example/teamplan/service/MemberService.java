@@ -16,6 +16,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.example.teamplan.dto.LeaderChangeRequest;
+import org.example.teamplan.dto.LeaveTeamResponse;
+import org.example.teamplan.dto.TeamResponse;
+import org.example.teamplan.dto.TeamToDeleteResponse;
+
+import jakarta.transaction.Transactional;
+
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -25,6 +32,8 @@ public class MemberService {
     private final TeamRepository teamRepository;
     private final UserRepository userRepository;
     private final MembershipRepository membershipRepository;
+    private final TeamAccessService teamAccessService;
+    private final TeamService teamService;
 
     /** 팀원 목록 (api-spec A19). 참여 시각 빠른 순, 같으면 소속 id 순. */
     public MemberListResponse getMemberList(Long teamId, Long userId) {
@@ -58,5 +67,67 @@ public class MemberService {
             members.add(new MemberResponse(user.getId(), user.getName(), role, membership.getJoinedAt()));
         }
         return new MemberListResponse(members);
+    }
+
+    /** 팀원 내보내기 (api-spec A20). 담당자 행은 DB가 함께 지운다. */
+    @Transactional
+    public void removeMember(Long teamId, Long userId, Long targetUserId) {
+        Team team = teamAccessService.requireLeaderForUpdate(teamId, userId);
+        Membership target = membershipRepository.findByTeamIdAndUserId(teamId, targetUserId);
+        if (target == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        }
+        if (team.getLeaderUserId().equals(targetUserId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "LEADER_CANNOT_BE_REMOVED");
+        }
+        membershipRepository.delete(target);
+    }
+
+    /** 팀장 위임 (api-spec A21). */
+    @Transactional
+    public TeamResponse changeLeader(Long teamId, Long userId, LeaderChangeRequest request) {
+        Team team = teamAccessService.requireLeaderForUpdate(teamId, userId);
+        if (userId.equals(request.getUserId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "INVALID_LEADER_TARGET");
+        }
+        if (membershipRepository.findByTeamIdAndUserId(teamId, request.getUserId()) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND");
+        }
+        team.changeLeader(request.getUserId());
+        return teamService.getTeam(teamId, userId);
+    }
+
+    /**
+     * 팀 탈퇴 (api-spec A22, policies 4.1·4.2). 팀장이 나가면 가장 먼저 참여한 팀원에게 넘긴다.
+     * 마지막 한 명이면 확인을 받은 뒤 팀과 업무를 삭제한다.
+     */
+    @Transactional
+    public LeaveTeamResponse leaveTeam(Long teamId, Long userId, boolean confirmTeamDeletion) {
+        Team team = teamAccessService.requireMemberForUpdate(teamId, userId);
+        Membership mine = null;
+        Membership successor = null;
+        for (Membership membership : membershipRepository.findForUpdateByTeamIdOrderByJoinedAtAscIdAsc(teamId)) {
+            if (membership.getUserId().equals(userId)) {
+                mine = membership;
+            } else if (successor == null) {
+                successor = membership;
+            }
+        }
+        if (successor == null) {
+            if (!confirmTeamDeletion) {
+                List<TeamToDeleteResponse> teamsToDelete = new ArrayList<>();
+                teamsToDelete.add(new TeamToDeleteResponse(team.getId(), team.getName()));
+                throw new TeamDeletionConfirmException(teamsToDelete);
+            }
+            teamRepository.delete(team);   // 소속, 업무, 담당자는 DB가 함께 지운다
+            return new LeaveTeamResponse(true, null);
+        }
+        Long newLeaderUserId = null;
+        if (team.getLeaderUserId().equals(userId)) {
+            newLeaderUserId = successor.getUserId();
+            team.changeLeader(newLeaderUserId);
+        }
+        membershipRepository.delete(mine);
+        return new LeaveTeamResponse(false, newLeaderUserId);
     }
 }

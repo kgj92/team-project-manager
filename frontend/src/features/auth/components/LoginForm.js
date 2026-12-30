@@ -52,6 +52,11 @@ export default function LoginForm() {
           로그인
         </button>
         <div className="auth-links">
+          <Link href="/forgot" className="btn link">
+            비밀번호를 잊었나요?
+          </Link>
+        </div>
+        <div className="auth-links">
           <span className="muted">처음이신가요?</span>
           <Link href="/signup" className="btn link">
             가입하기

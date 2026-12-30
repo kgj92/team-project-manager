@@ -75,8 +75,4 @@ public class Task {
         this.status = status;
     }
 
-    /** 임시 저장소가 자동 증가 id를 붙일 때 사용한다. JPA 연동 단계에서는 DB가 id를 만든다. */
-    public void assignId(Long id) {
-        this.id = id;
-    }
 }

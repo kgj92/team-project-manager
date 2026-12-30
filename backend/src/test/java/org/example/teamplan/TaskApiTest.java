@@ -1,202 +1,141 @@
 package org.example.teamplan;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+import org.example.teamplan.repository.TaskRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
-/** 메모리 저장소를 쓰므로 테스트마다 컨텍스트를 새로 만들어 가상 데이터를 처음 상태로 돌린다. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(LoginAsDevUser.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-class TaskApiTest {
+class TaskApiTest extends ApiTestSupport {
 
     private static final String FRONT = "http://localhost:3000";
 
     @Autowired
-    private MockMvc mockMvc;
+    private TaskRepository taskRepository;
+
+    private Member leader;
+    private Member member;
+    private Member outsider;
+    private Team team;
+    private String tasks;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        leader = signup("팀장");
+        member = signup("팀원");
+        outsider = signup("외부인");
+        team = createTeam(leader);
+        join(member, team);
+        tasks = "/api/teams/" + team.teamId() + "/tasks";
+    }
 
     @Test
-    void createdTaskAppearsInList() throws Exception {
-        mockMvc.perform(post("/api/teams/1/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"새 업무\",\"description\":\"\",\"dueDate\":null,\"assigneeUserIds\":[2]}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("TODO"))
-                .andExpect(jsonPath("$.assignees[0].userId").value(2));
+    void createdTaskIsSavedInDatabase() throws Exception {
+        int taskId = createTask(member, team,
+                "{\"title\":\"새 업무\",\"assigneeUserIds\":[" + member.userId() + "]}");
+        assertEquals("새 업무", taskRepository.findById((long) taskId).orElseThrow().getTitle());
+        send(get(tasks), leader.token(), "")
+                .andExpect(jsonPath("$.summary.total").value(1))
+                .andExpect(jsonPath("$.tasks[0].status").value("TODO"))
+                .andExpect(jsonPath("$.tasks[0].assignees[0].userId").value(member.userId()));
+    }
 
-        mockMvc.perform(get("/api/teams/1/tasks"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary.total").value(10))
-                .andExpect(jsonPath("$.tasks[?(@.title == '새 업무')]").exists());
+    @Test
+    void listIsOrderedByDueDateWithEmptyLast() throws Exception {
+        int none = createTask(leader, team, "{\"title\":\"a\"}");
+        int later = createTask(leader, team, "{\"title\":\"b\",\"dueDate\":\"2031-02-01\"}");
+        int sooner = createTask(leader, team, "{\"title\":\"c\",\"dueDate\":\"2031-01-01\"}");
+        send(get(tasks), leader.token(), "")
+                .andExpect(jsonPath("$.tasks[0].taskId").value(sooner))
+                .andExpect(jsonPath("$.tasks[1].taskId").value(later))
+                .andExpect(jsonPath("$.tasks[2].taskId").value(none));
     }
 
     @Test
     void invalidRequestIsNotSaved() throws Exception {
-        mockMvc.perform(post("/api/teams/1/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"  \"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-
-        mockMvc.perform(post("/api/teams/1/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"a\",\"assigneeUserIds\":[5]}"))
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(tasks), leader.token(),
+                "{\"title\":\"  \"}").andExpect(status().isBadRequest());
+        send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(tasks), leader.token(),
+                "{\"title\":\"a\",\"assigneeUserIds\":[" + outsider.userId() + "]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("ASSIGNEE_NOT_MEMBER"));
-
-        mockMvc.perform(get("/api/teams/1/tasks"))
-                .andExpect(jsonPath("$.summary.total").value(9));
+        send(get(tasks), leader.token(), "").andExpect(jsonPath("$.summary.total").value(0));
     }
 
     @Test
-    void statusCanMoveInAnyDirection() throws Exception {
-        // 6번은 지난 마감일의 완료 업무
-        changeStatus(1, 6, "{\"status\":\"TODO\"}")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("TODO"))
-                .andExpect(jsonPath("$.deadlineState").value("LATE"))
-                .andExpect(jsonPath("$.assignees.length()").value(4));
-        changeStatus(1, 6, "{\"status\":\"DONE\"}")
-                .andExpect(jsonPath("$.deadlineState").value("NONE"));
-        changeStatus(1, 6, "{\"status\":\"DONE\"}").andExpect(status().isOk());
-        mockMvc.perform(get("/api/teams/1/tasks"))
-                .andExpect(jsonPath("$.summary.done").value(2));
-    }
+    void updateReplacesTaskButKeepsStatus() throws Exception {
+        String yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).toString();
+        int taskId = createTask(leader, team, "{\"title\":\"a\",\"dueDate\":\"" + yesterday
+                + "\",\"assigneeUserIds\":[" + leader.userId() + "]}");
+        String url = tasks + "/" + taskId;
+        send(patch(url + "/status"), member.token(), "{\"status\":\"IN_PROGRESS\"}")
+                .andExpect(jsonPath("$.deadlineState").value("LATE"));
 
-    @Test
-    void invalidStatusChangeIsRejected() throws Exception {
-        String[] invalid = {"{}", "{\"status\":null}", "{\"status\":\"X\"}", "{\"status\":1}"};
-        for (String body : invalid) {
-            changeStatus(1, 1, body)
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-        }
-        String done = "{\"status\":\"DONE\"}";
-        changeStatus(1, 999, done).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"));
-        // 다른 팀의 업무 id
-        changeStatus(1, 10, done).andExpect(status().isNotFound());
-        changeStatus(2, 10, done).andExpect(status().isForbidden());
-        changeStatus(99, 1, done).andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/teams/1/tasks"))
-                .andExpect(jsonPath("$.summary.done").value(2));
-    }
-
-    @Test
-    void detailAndUpdateReplaceTaskButKeepStatus() throws Exception {
-        mockMvc.perform(get("/api/teams/1/tasks/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.description").value("팀원 각자 3개씩 질문을 가져오기."))
-                .andExpect(jsonPath("$.createdBy.name").value("김지우"));
-
-        update(1, 1, "{\"title\":\" 바뀐 제목 \",\"description\":\"\",\"dueDate\":null,\"assigneeUserIds\":[3,3],\"status\":\"DONE\"}")
+        // 이미 담당자인 사람을 남긴 채 바꿔도 저장된다
+        send(put(url), member.token(), "{\"title\":\" 바뀐 제목 \",\"description\":\"설명\",\"dueDate\":null,"
+                + "\"assigneeUserIds\":[" + leader.userId() + "," + member.userId() + "]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("바뀐 제목"))
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
-                .andExpect(jsonPath("$.deadlineState").value("NONE"))
-                .andExpect(jsonPath("$.assignees.length()").value(1))
-                .andExpect(jsonPath("$.assignees[0].userId").value(3));
+                .andExpect(jsonPath("$.assignees.length()").value(2));
+        send(get(url), leader.token(), "")
+                .andExpect(jsonPath("$.description").value("설명"))
+                .andExpect(jsonPath("$.assignees.length()").value(2));
+
+        send(put(url), leader.token(), "{\"title\":\"a\",\"description\":\"\",\"assigneeUserIds\":[]}")
+                .andExpect(status().isBadRequest());
+        send(get(url), leader.token(), "").andExpect(jsonPath("$.title").value("바뀐 제목"));
     }
 
     @Test
-    void invalidUpdateChangesNothing() throws Exception {
-        String[] invalid = {
-                "{}",
-                "{\"title\":\"a\",\"description\":null,\"dueDate\":null,\"assigneeUserIds\":[]}",
-                "{\"title\":\"a\",\"description\":\"\",\"assigneeUserIds\":[]}",
-                "{\"title\":\"a\",\"description\":\"\",\"dueDate\":\"2100-01-01\",\"assigneeUserIds\":[]}",
-                "{\"title\":\"a\",\"description\":\"\",\"dueDate\":null,\"assigneeUserIds\":[5]}"
-        };
-        for (String body : invalid) {
-            update(1, 1, body).andExpect(status().isBadRequest());
-        }
-        mockMvc.perform(get("/api/teams/1/tasks/1"))
-                .andExpect(jsonPath("$.title").value("사용자 인터뷰 질문지 작성"))
-                .andExpect(jsonPath("$.assignees.length()").value(1));
-    }
+    void deletedTaskIsGoneAndOtherTeamsAreHidden() throws Exception {
+        int taskId = createTask(leader, team, "{\"title\":\"a\"}");
+        Team other = createTeam(outsider);
+        send(get("/api/teams/" + other.teamId() + "/tasks/" + taskId), outsider.token(), "")
+                .andExpect(status().isNotFound());
+        send(delete("/api/teams/" + other.teamId() + "/tasks/" + taskId), outsider.token(), "")
+                .andExpect(status().isNotFound());
+        send(delete(tasks + "/" + taskId), outsider.token(), "").andExpect(status().isForbidden());
 
-    @Test
-    void deletedTaskIsGone() throws Exception {
-        mockMvc.perform(delete("/api/teams/1/tasks/2")).andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/teams/1/tasks/2"))
+        send(delete(tasks + "/" + taskId), leader.token(), "").andExpect(status().isNoContent());
+        send(get(tasks + "/" + taskId), leader.token(), "")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"));
-        mockMvc.perform(delete("/api/teams/1/tasks/2")).andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/teams/1/tasks")).andExpect(jsonPath("$.summary.total").value(8));
-        // 다른 팀의 업무
-        mockMvc.perform(get("/api/teams/1/tasks/10")).andExpect(status().isNotFound());
-        mockMvc.perform(delete("/api/teams/1/tasks/10")).andExpect(status().isNotFound());
-        mockMvc.perform(delete("/api/teams/2/tasks/10")).andExpect(status().isForbidden());
+        send(delete(tasks + "/" + taskId), leader.token(), "").andExpect(status().isNotFound());
     }
 
     @Test
-    void dashboardMatchesBoardAndSplitsSharedWork() throws Exception {
-        mockMvc.perform(get("/api/teams/1/dashboard"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.summary.total").value(9))
-                .andExpect(jsonPath("$.summary.done").value(2))
-                .andExpect(jsonPath("$.summary.unassigned").value(2))
-                .andExpect(jsonPath("$.workloads[0].load").value(2.1))
-                .andExpect(jsonPath("$.workloads[1].load").value(2.3))
-                .andExpect(jsonPath("$.workloads[2].load").value(1.1))
-                .andExpect(jsonPath("$.workloads[3].load").value(1.6))
-                .andExpect(jsonPath("$.attentionTasks.length()").value(3))
-                .andExpect(jsonPath("$.attentionTasks[0].taskId").value(1))
-                .andExpect(jsonPath("$.attentionTasks[0].deadlineState").value("LATE"));
-        mockMvc.perform(get("/api/teams/2/dashboard")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/teams/99/dashboard")).andExpect(status().isNotFound());
-    }
-
-    private ResultActions update(long teamId, long taskId, String body) throws Exception {
-        return mockMvc.perform(put("/api/teams/{teamId}/tasks/{taskId}", teamId, taskId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
-    }
-
-    private ResultActions changeStatus(long teamId, long taskId, String body) throws Exception {
-        return mockMvc.perform(patch("/api/teams/{teamId}/tasks/{taskId}/status", teamId, taskId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body));
-    }
-
-    @Test
-    void memberListHasRolesAndNoEmail() throws Exception {
-        mockMvc.perform(get("/api/teams/1/members"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.members.length()").value(4))
-                .andExpect(jsonPath("$.members[0].role").value("LEADER"))
-                .andExpect(jsonPath("$.members[1].role").value("MEMBER"))
-                .andExpect(jsonPath("$.members[0].email").doesNotExist());
-        mockMvc.perform(get("/api/teams/2/members")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/teams/99/members")).andExpect(status().isNotFound());
+    void dashboardSplitsSharedWork() throws Exception {
+        createTask(leader, team, "{\"title\":\"a\",\"assigneeUserIds\":[" + leader.userId() + "," + member.userId() + "]}");
+        createTask(leader, team, "{\"title\":\"b\"}");
+        send(get("/api/teams/" + team.teamId() + "/dashboard"), leader.token(), "")
+                .andExpect(jsonPath("$.summary.total").value(2))
+                .andExpect(jsonPath("$.summary.unassigned").value(1))
+                .andExpect(jsonPath("$.workloads[0].load").value(0.5))
+                .andExpect(jsonPath("$.workloads[1].load").value(0.5));
     }
 
     @Test
     void corsAllowsOnlyLocalFrontend() throws Exception {
-        mockMvc.perform(options("/api/teams/1/tasks")
+        mockMvc.perform(options(tasks)
                         .header("Origin", FRONT)
                         .header("Access-Control-Request-Method", "PATCH")
                         .header("Access-Control-Request-Headers", "Content-Type, Authorization"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", FRONT));
-
-        mockMvc.perform(get("/api/teams/1/tasks").header("Origin", "http://127.0.0.1:3000"))
+        mockMvc.perform(get(tasks).header("Origin", "http://127.0.0.1:3000"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }

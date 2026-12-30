@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -88,6 +89,7 @@ public class TaskService {
     // 업무 등록 (api-spec A25)
     // ------------------------------------------------------------------
 
+    @Transactional
     public TaskDetailResponse createTask(Long teamId, Long userId, TaskCreateRequest request) {
         // 1. 팀 존재 확인
         if (!teamRepository.existsById(teamId)) {
@@ -158,8 +160,9 @@ public class TaskService {
     // 상태 변경 (api-spec A27)
     // ------------------------------------------------------------------
 
+    @Transactional
     public TaskDetailResponse changeStatus(Long teamId, Long userId, Long taskId, TaskStatusRequest request) {
-        Task task = findTeamTask(teamId, userId, taskId);
+        Task task = findTeamTaskForUpdate(teamId, userId, taskId);
         task.changeStatus(TaskStatus.valueOf(request.getStatus()));
         return toDetailResponse(task);
     }
@@ -172,8 +175,9 @@ public class TaskService {
         return toDetailResponse(findTeamTask(teamId, userId, taskId));
     }
 
+    @Transactional
     public TaskDetailResponse updateTask(Long teamId, Long userId, Long taskId, TaskUpdateRequest request) {
-        Task task = findTeamTask(teamId, userId, taskId);
+        Task task = findTeamTaskForUpdate(teamId, userId, taskId);
 
         // 검사를 모두 끝낸 뒤에 바꾼다
         String title = request.getTitle().trim();
@@ -209,10 +213,10 @@ public class TaskService {
         return toDetailResponse(task);
     }
 
+    @Transactional
     public void deleteTask(Long teamId, Long userId, Long taskId) {
-        Task task = findTeamTask(teamId, userId, taskId);
-        taskAssigneeRepository.deleteByTaskId(taskId);
-        taskRepository.delete(task);
+        Task task = findTeamTaskForUpdate(teamId, userId, taskId);
+        taskRepository.delete(task);   // 담당자 행은 DB가 함께 지운다
     }
 
     // ------------------------------------------------------------------
@@ -221,17 +225,31 @@ public class TaskService {
 
     /** 팀과 소속을 확인하고 그 팀의 업무를 찾는다. 다른 팀의 업무는 없는 업무와 똑같이 응답한다. */
     private Task findTeamTask(Long teamId, Long userId, Long taskId) {
+        requireTeamMember(teamId, userId);
+        return requireTask(taskRepository.findByIdAndTeamId(taskId, teamId));
+    }
+
+    /** 잠금을 가장 먼저 잡아야 그 뒤의 조회가 앞선 변경의 결과를 본다. */
+    private Task findTeamTaskForUpdate(Long teamId, Long userId, Long taskId) {
+        Task task = taskRepository.findForUpdate(taskId, teamId);
+        requireTeamMember(teamId, userId);
+        return requireTask(task);
+    }
+
+    private Task requireTask(Task task) {
+        if (task == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND");
+        }
+        return task;
+    }
+
+    private void requireTeamMember(Long teamId, Long userId) {
         if (!teamRepository.existsById(teamId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TEAM_NOT_FOUND");
         }
         if (membershipRepository.findByTeamIdAndUserId(teamId, userId) == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MEMBER");
         }
-        Task task = taskRepository.findByIdAndTeamId(taskId, teamId);
-        if (task == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND");
-        }
-        return task;
     }
 
     private TaskDetailResponse toDetailResponse(Task task) {

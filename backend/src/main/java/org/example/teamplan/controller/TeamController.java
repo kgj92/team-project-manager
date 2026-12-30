@@ -51,6 +51,11 @@ public class TeamController {
         return ResponseEntity.ok(teamService.getTeam(teamId, userIdOf(jwt)));
     }
 
+    @PostMapping("/api/teams/{teamId}/invite/reissue")
+    public ResponseEntity<InviteResponse> reissueInvite(@AuthenticationPrincipal Jwt jwt, @PathVariable Long teamId) {
+        return ResponseEntity.ok(teamService.reissueInvite(teamId, userIdOf(jwt)));
+    }
+
     @GetMapping("/api/teams/{teamId}/invite")
     public ResponseEntity<InviteResponse> getInvite(@AuthenticationPrincipal Jwt jwt, @PathVariable Long teamId) {
         return ResponseEntity.ok(teamService.getInvite(teamId, userIdOf(jwt)));

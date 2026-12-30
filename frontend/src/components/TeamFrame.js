@@ -10,6 +10,7 @@ import { clearFlash, getFlash } from "@/lib/invite";
 const TABS = [
   ["board", "보드"],
   ["dashboard", "대시보드"],
+  ["members", "팀원"],
 ];
 
 export default function TeamFrame({ teamId, tab, summary, onAdd, children }) {

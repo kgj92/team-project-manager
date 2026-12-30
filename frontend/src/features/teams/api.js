@@ -24,6 +24,25 @@ export function fetchInvite(teamId) {
   return request(`/api/teams/${encodeURIComponent(teamId)}/invite`);
 }
 
+const teamPath = (teamId) => `/api/teams/${encodeURIComponent(teamId)}`;
+
+export function reissueInvite(teamId) {
+  return post(`${teamPath(teamId)}/invite/reissue`);
+}
+
+export function removeMember(teamId, userId) {
+  return request(`${teamPath(teamId)}/members/${encodeURIComponent(userId)}`, { method: "DELETE" });
+}
+
+export function changeLeader(teamId, userId) {
+  return post(`${teamPath(teamId)}/leader`, { userId });
+}
+
+export function leaveTeam(teamId, confirmTeamDeletion) {
+  const query = confirmTeamDeletion ? "?confirmTeamDeletion=true" : "";
+  return request(`${teamPath(teamId)}/members/me${query}`, { method: "DELETE" });
+}
+
 export function joinByCode(code) {
   return post("/api/teams/join-by-code", { code });
 }

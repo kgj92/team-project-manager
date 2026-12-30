@@ -14,7 +14,6 @@ import org.example.teamplan.entity.User;
 import org.example.teamplan.repository.AttemptLogRepository;
 import org.example.teamplan.repository.LoginLockoutRepository;
 import org.example.teamplan.repository.MembershipRepository;
-import org.example.teamplan.repository.TaskAssigneeRepository;
 import org.example.teamplan.repository.TeamRepository;
 import org.example.teamplan.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -34,7 +33,6 @@ public class UserService {
     private final UserRepository userRepository;
     private final TeamRepository teamRepository;
     private final MembershipRepository membershipRepository;
-    private final TaskAssigneeRepository taskAssigneeRepository;
     private final LoginLockoutRepository loginLockoutRepository;
     private final AttemptLogRepository attemptLogRepository;
 
@@ -105,9 +103,6 @@ public class UserService {
         attemptLogRepository.deleteByAttemptKey(user.getEmail());
         attemptLogRepository.deleteByAttemptKey(String.valueOf(userId));
         userRepository.delete(user);
-        userRepository.flush();
-        // 업무 담당자는 아직 메모리에 있어 DB가 지워 주지 않는다. DB 처리가 모두 끝난 뒤에 지운다.
-        taskAssigneeRepository.deleteByUserId(userId);
     }
 
     private User findMe(User user) {

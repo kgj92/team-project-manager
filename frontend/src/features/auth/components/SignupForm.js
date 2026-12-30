@@ -62,6 +62,11 @@ export default function SignupForm() {
           <label htmlFor="s-email">이메일</label>
           <input id="s-email" name="email" type="email" autoComplete="username" value={form.email} onChange={change} />
           {fieldError("email")}
+          {error?.code === "EMAIL_TAKEN" && (
+            <span className="error" role="alert">
+              {error.message} <Link href="/login">로그인</Link> · <Link href="/forgot">비밀번호 재설정</Link>
+            </span>
+          )}
         </div>
         <div className="field">
           <label htmlFor="s-pw">비밀번호</label>
@@ -79,7 +84,7 @@ export default function SignupForm() {
           [필수] 개인정보 수집·이용에 동의합니다
         </label>
         {fieldError("privacyAccepted")}
-        {error && error.fieldErrors.length === 0 && (
+        {error && error.fieldErrors.length === 0 && error.code !== "EMAIL_TAKEN" && (
           <p className="error" role="alert">
             {error.message}
           </p>

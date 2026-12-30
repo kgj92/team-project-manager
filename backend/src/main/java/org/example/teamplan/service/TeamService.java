@@ -87,6 +87,14 @@ public class TeamService {
         return new InviteResponse(team.getInviteToken(), team.getInviteCode());
     }
 
+    /** 초대 재발급 (api-spec A18). 팀장만 할 수 있다. */
+    @Transactional
+    public InviteResponse reissueInvite(Long teamId, Long userId) {
+        Team team = teamAccessService.requireLeaderForUpdate(teamId, userId);
+        team.changeInvite(newInviteToken(), newInviteCode());
+        return new InviteResponse(team.getInviteToken(), team.getInviteCode());
+    }
+
     private MemberRole roleOf(Team team, Long userId) {
         if (team.getLeaderUserId().equals(userId)) {
             return MemberRole.LEADER;

@@ -42,6 +42,12 @@ public class Team {
     private Instant createdAt;
 
     /** 새 팀. 만든 사람이 팀장이다. */
+    /** 재발급. 링크와 코드를 함께 바꿔 이전 값을 바로 무효로 만든다. */
+    public void changeInvite(String inviteToken, String inviteCode) {
+        this.inviteToken = inviteToken;
+        this.inviteCode = inviteCode;
+    }
+
     public void changeLeader(Long leaderUserId) {
         this.leaderUserId = leaderUserId;
     }
