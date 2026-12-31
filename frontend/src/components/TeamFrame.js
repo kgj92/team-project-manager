@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Topbar from "@/components/Topbar";
+import { fetchTasks } from "@/features/tasks/api";
+import { KIND_LABELS, useBoardFilter } from "@/features/tasks/filter";
 import { fetchTeam } from "@/features/teams/api";
 import InvitePopover from "@/features/teams/components/InvitePopover";
 import { clearFlash, getFlash } from "@/lib/invite";
@@ -14,6 +17,9 @@ const TABS = [
 ];
 
 export default function TeamFrame({ teamId, tab, summary, onAdd, children }) {
+  const router = useRouter();
+  const [filter, setFilter] = useBoardFilter(teamId);
+  const [ownSummary, setOwnSummary] = useState(null);
   const [team, setTeam] = useState(null);
   const [teamError, setTeamError] = useState(null); // ApiError
   // 팀을 만든 직후에는 초대 안내를 펼쳐 보여준다.
@@ -25,6 +31,23 @@ export default function TeamFrame({ teamId, tab, summary, onAdd, children }) {
       .then(setTeam)
       .catch(setTeamError);
   }, [teamId]);
+
+  // 팀원 탭은 업무 목록을 쓰지 않으므로 요약 숫자를 여기서 가져온다.
+  useEffect(() => {
+    if (tab !== "members") return;
+    // 실패하면 요약 스트립만 숨긴다.
+    fetchTasks(teamId)
+      .then((data) => setOwnSummary(data.summary))
+      .catch(() => {});
+  }, [teamId, tab]);
+
+  const counts = summary ?? ownSummary;
+
+  // 같은 항목을 다시 누르면 해제한다. 다른 탭에서 누르면 보드로 이동한다(F4-4).
+  function selectKind(kind) {
+    setFilter({ kind: filter.kind === kind ? null : kind });
+    if (tab !== "board") router.push(`/teams/${encodeURIComponent(teamId)}/board`);
+  }
 
   useEffect(() => {
     if (!inviteOpen) return;
@@ -96,20 +119,23 @@ export default function TeamFrame({ teamId, tab, summary, onAdd, children }) {
             팀 정보를 불러오지 못했습니다. {teamError.message}
           </p>
         )}
-        {summary && (
+        {counts && (
           <div className="summary-strip" aria-label="요약">
             <span className="chip">
-              진행률 <b>{summary.done}/{summary.total}</b>
+              진행률 <b>{counts.done}/{counts.total}</b>
             </span>
-            <span className="chip" style={summary.late ? { color: "var(--late)" } : undefined}>
-              지연 <b>{summary.late}</b>
-            </span>
-            <span className="chip">
-              임박 <b>{summary.soon}</b>
-            </span>
-            <span className="chip">
-              미배정 <b>{summary.unassigned}</b>
-            </span>
+            {Object.entries(KIND_LABELS).map(([kind, label]) => (
+              <button
+                key={kind}
+                type="button"
+                className={filter.kind === kind ? "chip on" : "chip"}
+                aria-pressed={filter.kind === kind}
+                style={kind === "late" && counts.late && filter.kind !== kind ? { color: "var(--late)" } : undefined}
+                onClick={() => selectKind(kind)}
+              >
+                {label} <b>{counts[kind]}</b>
+              </button>
+            ))}
           </div>
         )}
         <nav className="tabs">

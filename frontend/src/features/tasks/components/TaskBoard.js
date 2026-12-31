@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import TeamFrame from "@/components/TeamFrame";
+import { fetchMe } from "@/features/auth/api";
 import { changeTaskStatus, fetchTasks } from "../api";
 import { COLUMNS } from "../columns";
+import { KIND_LABELS, matchesFilter, useBoardFilter } from "../filter";
 import TaskCard from "./TaskCard";
 import TaskPanel from "./TaskPanel";
 
 export default function TaskBoard({ teamId }) {
   const [board, setBoard] = useState(null); // API 응답 { tasks, summary }
+  const [myId, setMyId] = useState(null);
+  const [filter, setFilter] = useBoardFilter(teamId);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [panel, setPanel] = useState(null); // null | { taskId: 상세 대상, 등록이면 null }
@@ -28,8 +32,9 @@ export default function TaskBoard({ teamId }) {
     const requestNumber = ++latestRequest.current;
     setLoading(true);
     try {
-      const data = await fetchTasks(teamId);
+      const [me, data] = await Promise.all([fetchMe(), fetchTasks(teamId)]);
       if (requestNumber !== latestRequest.current) return;
+      setMyId(me.userId);
       setBoard(data);
       setLoadError("");
     } catch (error) {
@@ -160,7 +165,9 @@ export default function TaskBoard({ teamId }) {
   );
 
   const summary = board?.summary;
-  const tasksOf = (status) => board.tasks.filter((task) => statusOf(task) === status);
+  const visibleTasks = board?.tasks.filter((task) => matchesFilter(task, filter, myId)) ?? [];
+  const tasksOf = (status) => visibleTasks.filter((task) => statusOf(task) === status);
+  const filtered = filter.onlyMine || filter.kind !== null;
 
   return (
     <>
@@ -198,8 +205,24 @@ export default function TaskBoard({ teamId }) {
             ) : (
               <>
                 <div className="toolbar">
+                  <div className="actions">
+                    <label className="check" style={{ margin: 0 }}>
+                      <input type="checkbox" checked={filter.onlyMine} onChange={(event) => setFilter({ onlyMine: event.target.checked })} />
+                      내 업무만 보기
+                    </label>
+                    {filter.kind && (
+                      <button type="button" className="chip on" onClick={() => setFilter({ kind: null })}>
+                        {KIND_LABELS[filter.kind]} 필터 ✕
+                      </button>
+                    )}
+                  </div>
                   <span className="hint drag-hint">카드를 끌어서 놓거나 “상태 변경”으로 옮길 수 있습니다.</span>
                 </div>
+                {filtered && visibleTasks.length === 0 && (
+                  <p className="muted" role="status">
+                    {filter.kind ? "조건에 맞는 업무가 없습니다." : "내가 담당자인 업무가 없습니다."}
+                  </p>
+                )}
                 <div className="col-tabs" role="tablist" aria-label="보드 열">
                   {COLUMNS.map((column) => (
                     <button
@@ -239,7 +262,7 @@ export default function TaskBoard({ teamId }) {
                         <span className="count">{tasksOf(column.status).length}</span>
                       </h2>
                       {tasksOf(column.status).length === 0 ? (
-                        <p className="col-empty">업무가 없습니다.</p>
+                        <p className="col-empty">{filtered ? "조건에 맞는 업무가 없습니다." : "업무가 없습니다."}</p>
                       ) : (
                         tasksOf(column.status).map((task) => (
                           <TaskCard
